@@ -19,16 +19,22 @@ jobs:
       - name: Testes
         run: uv run pytest -q
 
-  # Bloco 5: evals rápidos que barram o merge se o Agent Score cair.
-  # Descomente quando `evals/run.py` existir e configure ANTHROPIC_API_KEY nos secrets.
-  # evals:
-  #   needs: qualidade
-  #   if: github.event_name == 'pull_request'
-  #   runs-on: ubuntu-latest
-  #   env:
-  #     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: astral-sh/setup-uv@v5
-  #     - run: uv sync
-  #     - run: uv run python -m evals.run --subset smoke --min-score 80
+  # Evals: barra o merge se o Agent Score cair ou o gate de segurança acionar.
+  # Requer o secret ANTHROPIC_API_KEY no repositório (Settings → Secrets → Actions).
+  evals:
+    needs: qualidade
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - name: Evals smoke
+        run: uv run python -m evals.run --versao pr-${{ github.event.number }} --subset smoke --min-score 80 --bloquear-gate --saida evals/results/tmp/ci.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-score
+          path: evals/results/tmp/ci.json

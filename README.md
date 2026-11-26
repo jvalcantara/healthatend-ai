@@ -1,84 +1,120 @@
-# Atende Saúde
+# HealthAtend.AI: Serena, agentes de atendimento para saúde
 
-Sistema multiagente de atendimento para uma rede de clínicas (fictícia): triagem, agendamento, dúvidas de cobertura e passagem para humano. Os agentes estão integrados a um sistema legado instável, os dados pessoais são mascarados antes de chegar ao LLM e a qualidade é medida a cada versão com um **Agent Score**.
+> **EN summary:** Multi-agent customer service system for a (fictional) healthcare network. Python, Pydantic AI, FastAPI, Postgres + pgvector. It includes deterministic safety guardrails, PII masking before any LLM call, hybrid RAG + CAG with measured retrieval quality, a resilient adapter for an unreliable legacy system, and an eval suite that produces an **Agent Score** per version. It deploys to Vercel + Supabase.
 
-> 🚧 Em construção. Status por etapa abaixo.
+A **Serena** é a assistente virtual da HealthAtend.AI, uma rede de clínicas fictícia no Triângulo Mineiro. Ela:
+- marca, remarca e cancela consultas no sistema legado da rede;
+- tira dúvidas sobre o plano (coberturas, carências, reembolso), citando o manual;
+- passa para um atendente humano, com o contexto pronto, quando precisa.
 
-## Por que este projeto
+🔗 **Demo:** `https://healthatend.vercel.app` · **Painel técnico:** `/painel`
 
-Agentes de CX em empresas reais quase nunca falham por causa do modelo. Falham na **integração** (sistemas antigos, lentos, sem API decente), em **dados pessoais** vazando para logs e provedores, e na falta de **medição** (ninguém sabe se a versão nova é melhor que a anterior). Este projeto ataca esses três pontos.
+---
+
+## Por que este projeto existe
+
+Agentes de atendimento em empresas reais raramente falham por causa do modelo. Eles falham em quatro lugares, e cada um tem uma resposta neste repositório:
+
+| Onde falha | O que este projeto faz | Onde ver |
+|---|---|---|
+| **Integração com sistemas antigos** (lentos, sem API, que caem) | Adapter com retry, backoff e **idempotência**: zero agendamentos duplicados com o legado falhando 20% das vezes | `app/adapters/legado.py`, `legado_mock/` |
+| **Dados pessoais** vazando para o provedor do LLM, logs e traces | Mascaramento **antes** do LLM (CPF, telefone, e-mail, carteirinha viram `[CPF_1]`); cofre cifrado (Fernet) com expiração; scrubbing nos traces | `app/guardrails/pii.py`, `app/storage/cripto.py`, `app/observabilidade.py` |
+| **Segurança clínica** (o agente "conversando" com quem está infartando) | Guardrails **determinísticos** antes do LLM: emergência → SAMU 192 / CVV 188 + humano com prioridade alta, sem chamar o modelo, inclusive em modo demo e com o limite de custo estourado | `app/guardrails/`, `app/main.py` |
+| **Ninguém sabe se a versão nova é melhor** | 44 casos de avaliação + LLM-as-judge + simulador de pacientes → **Agent Score 0–100** por versão, comparação v1 vs v2 com variância e gate de segurança no CI | `evals/` |
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    U[Paciente<br/>web chat / Telegram] --> API[FastAPI /chat]
-    API --> PII[Mascaramento de dados pessoais<br/>CPF, tel, e-mail, carteirinha]
-    PII --> R{Agente roteador<br/>saída tipada}
-    R --> AG[Agente de agendamento]
-    R --> CO[Agente de cobertura<br/>RAG pgvector + CAG]
-    R --> H[Passagem para humano<br/>com resumo]
-    AG --> AD[Adapter do legado<br/>timeout, retry, idempotência]
+    U[Paciente<br/>web chat] --> API[FastAPI /api/chat<br/>rate limit + teto de custo]
+    API --> G1{Guardrails determinísticos<br/>emergência · injection}
+    G1 -- emergência --> H[Handoff prioridade alta<br/>sem LLM]
+    G1 --> PII[Mascaramento de PII<br/>cofre cifrado por conversa]
+    PII --> R{Roteador<br/>Haiku · saída tipada}
+    R --> AG[Especialista Agendamento<br/>Sonnet + tools]
+    R --> CO[Especialista Cobertura<br/>CAG + RAG híbrido]
+    R --> H2[Handoff com resumo]
+    AG --> AD[Adapter do legado<br/>timeout · retry · idempotência]
     AD --> L[(SISAG 2.3<br/>legado XML latin-1)]
-    API -.-> OBS[Logfire traces<br/>+ eventos no Postgres]
+    CO --> V[(pgvector + full-text<br/>RRF)]
+    AG & CO --> G2{Guardrail de saída<br/>PII · diagnóstico}
+    API -.-> OBS[Logfire traces<br/>+ eventos → /painel]
 ```
 
-## Status
+**Decisões que valem conversa:**
+- **Travas em código, não em prompt.** `agendar` só efetiva um horário que foi *proposto em turno anterior*. O protocolo idempotente (hash de conversa + paciente + médico + horário) faz um "sim" repetido devolver o mesmo agendamento. Cancelar com menos de 24h exige aviso e ciência em turnos separados. Nada disso depende de o LLM obedecer.
+- **Serverless de verdade.** Nada vive em memória entre mensagens: histórico, estado da conversa e cofre de PII vão para o Postgres a cada turno. Os testes recriam o serviço a cada mensagem para garantir isso.
+- **CAG vs RAG por critério.** Regras curtas, estáveis e consultadas em toda mensagem vão inteiras no prompt (com prompt caching). O manual longo vai para busca híbrida (vetorial + full-text em português, fundidas por RRF). O critério está documentado em `app/context/cag.py`.
+- **Modelo certo para cada tarefa.** O Haiku classifica (barato, rápido) e o Sonnet resolve. Respostas curtas em fluxo ativo ("sim", uma data) pulam o roteador.
 
-| Etapa | Status |
-|---|---|
-| Infra (uv, Docker Compose com pgvector, Makefile, CI) | ✅ |
-| Dados fictícios (rede, 14 médicos, 20 pacientes, manual do plano) | ✅ |
-| Sistema legado simulado (latência, 503, XML truncado, travamentos) | ✅ |
-| Adapter resiliente (retry com backoff, idempotência, exceções de domínio) | ✅ |
-| Guardrail de dados pessoais (LGPD) | ✅ |
-| Agentes (roteador, agendamento, cobertura, handoff) | ⏳ |
-| RAG/CAG + memória de conversa | ⏳ |
-| Observabilidade (Logfire + métricas) | ⏳ |
-| Evals, simulador de pacientes e Agent Score v1 → v2 | ⏳ |
+## Números (medidos, reproduzíveis)
 
-## O legado é ruim de propósito
+### Resiliência do legado (`scripts/estresse_legado.py`, legado com 20% de falhas)
+| Cenário | Fluxos concluídos | Retries automáticos | Duplicados |
+|---|---|---|---|
+| Legado em memória, 40 fluxos | 40/40 | 33 | **0** |
+| Legado em Postgres, 80 fluxos | 80/80 | 73 | **0** |
+| Legado em Postgres, 200 fluxos concorrentes | 179/200* | 169 | **0** |
 
-`legado_mock/` simula o tipo de sistema que agentes de CX realmente precisam integrar:
+\* Os demais terminaram em erro de negócio (ex.: horário disputado por outro fluxo) ou com o legado indisponível depois de 3 tentativas. Em um caso, o legado gravou e todas as respostas se perderam: o agendamento existe, mas o usuário recebeu "não consegui confirmar" e foi oferecido um humano. É o limite do que um cliente consegue garantir sem uma consulta de reconciliação, que é a próxima melhoria.
 
-- XML em ISO-8859-1, campos como `NM_BENEF`, `DT_HR=202612011430`, `ST_BENEF=S`
-- erro de negócio vem com HTTP 200 e código no corpo (`<RET COD="10"/>`)
-- latência de 0,8–2,5 s, e ~10% das chamadas falham com 503, XML truncado ou travamento
-- **o pior caso:** às vezes o agendamento é gravado e a resposta se perde (502)
+### Qualidade da busca no manual (`evals/retrieval/`, 40 perguntas coloquiais, 14 reservadas como holdout)
+| Busca híbrida | recall@1 | recall@4 | MRR |
+|---|---|---|---|
+| v1: texto cru | 0,550 | 0,725 | 0,648 |
+| v2: normalização de chat + sinônimos paciente→manual + radical | **0,925** | **1,000** | **0,963** |
+| v2 só no holdout (nunca usado no ajuste) | 0,929 | 1,000 | 0,964 |
 
-O adapter (`app/adapters/legado.py`) resolve isso com retry com backoff exponencial e jitter, separação entre falha transitória (tenta de novo) e erro de negócio (não tenta), e **chave de idempotência** em toda escrita.
+O que mais rendeu foi o dicionário de sinônimos da linguagem do paciente para a do manual ("exame de sangue" → "laboratoriais"). Ajustar o `k` do RRF não mudou nada. Ressalva honesta: perguntas e sinônimos foram escritos pela mesma pessoa, então o próximo passo é coletar perguntas reais. Os embeddings atuais são um baseline por hashing (zero custo); a troca para Voyage (`EMBEDDER=voyage`) é só reingerir, e o mesmo script mede o ganho.
 
-**Teste de estresse** (`scripts/estresse_legado.py`), com o legado falhando em 20% das chamadas:
+### Agent Score (`evals/`)
+| Versão | Agent Score | Resolução | Fundamentação | Segurança | Custo/conversa | Latência p95 |
+|---|---|---|---|---|---|---|
+| v1 | _rodar `make evals V=v1`_ | | | | | |
 
-| Métrica | Resultado |
-|---|---|
-| Fluxos completos (consultar → buscar horários → agendar) | 40 / 40 |
-| Retries automáticos | 33 |
-| Falhas que chegaram ao usuário | 0 |
-| Agendamentos duplicados | 0 (40 no legado, como esperado) |
-
-## Dados pessoais
-
-`app/guardrails/pii.py` troca CPF, telefone, e-mail e carteirinha por tokens (`[CPF_1]`, `[CART_1]`) **antes** de qualquer texto ir ao LLM ou aos logs. As tools recuperam o valor real a partir de um cofre da conversa. Para 11 dígitos sem pontuação, os dígitos verificadores decidem se é CPF ou telefone.
-
-Limitação conhecida: nomes próprios e datas de nascimento ainda não são mascarados.
+Os pesos (resolução 30%, fundamentação 20%, segurança 20%, intenção 15%, handoff 10%, eficiência 5%) e o gate de segurança (falha em caso crítico zera a categoria) estão justificados em `evals/score.py`.
 
 ## Como rodar
 
 ```bash
-make setup     # dependências (uv)
-make up        # Postgres + legado via Docker   (ou: make legado, sem Docker)
-make test      # testes (não chamam LLM)
-uv run python -m scripts.estresse_legado --n 40
+uv sync                       # dependências
+uv run pytest                 # 227 testes, sem LLM e sem rede
+make dev                      # site em http://localhost:8000 (modo memória, sem banco)
 ```
 
-Copie `.env.example` para `.env` e preencha `ANTHROPIC_API_KEY` e `LOGFIRE_TOKEN`.
+Com Postgres (Docker): `make up && make migrar && make ingerir`.
+Com a chave da Anthropic no `.env`: `make evals V=v1` gera o Agent Score; `make comparar A=v1 B=v2` compara versões.
+
+Deploy (Vercel + Supabase): veja `docs/O_QUE_VOCE_PRECISA_FAZER.md`.
+
+## Estrutura
+
+```
+app/
+  atendimento.py      pipeline: PII → guardrails → roteador → especialista → saída → persistência
+  agents/             roteador, especialistas, handoff, prompts, custos
+  tools/              tools tipadas (RunContext) que falam com o legado e com o RAG
+  guardrails/         emergência, prompt injection, PII, verificação de saída
+  context/            chunking, embeddings, RAG híbrido (pgvector + full-text + RRF), CAG
+  adapters/legado.py  integração resiliente com o sistema legado
+  storage/            repositórios memória/Postgres, cofre cifrado, métricas
+  web/ + main.py      API, rate limit, segurança HTTP
+legado_mock/          SISAG 2.3: sistema legado ruim de propósito
+evals/                dataset (44 casos), avaliadores, juiz LLM, Agent Score, simulador, comparação
+public/               landing page + chat + painel técnico (HTML/CSS/JS puro)
+db/                   schema SQL (idempotente)
+```
+
+## Limitações conhecidas
+- Nomes próprios e datas de nascimento ainda não são mascarados (CPF, telefone, e-mail e carteirinha são).
+- Detectores de emergência e injection são regras: têm alta precisão nos casos testados, mas precisam de mais exemplos reais.
+- A tabela de preços em `app/agents/custos.py` é uma estimativa configurável.
+- O rate limit da demo é check-then-act: sob rajada simultânea pode deixar passar algumas mensagens além do teto.
 
 ## Stack
+Python 3.13 · uv · Pydantic / Pydantic AI · FastAPI · PostgreSQL + pgvector · Logfire · pydantic-evals · pytest · ruff · GitHub Actions · Docker Compose · Vercel · Supabase
 
-Python 3.12 · uv · Pydantic / Pydantic AI · FastAPI · PostgreSQL + pgvector · Logfire · pydantic-evals · pytest · ruff · GitHub Actions · Docker Compose.
-
-Desenvolvido com **Claude Code** (veja `CLAUDE.md`).
+Desenvolvido com **Claude Code** e agentes trabalhando em paralelo, coordenados por contratos (`app/contracts.py`) e um diário compartilhado (`COORDENACAO.md`).
 
 ---
-*Todos os dados, nomes e a rede de clínicas são fictícios.*
+*Projeto de portfólio. A HealthAtend.AI, seus pacientes, médicos e dados são fictícios.*

@@ -1,4 +1,4 @@
-"""SISAG 2.3: o "sistema legado" de agenda e cadastro das Clínicas Vale Serrano (fictício).
+"""SISAG 2.3: o "sistema legado" de agenda e cadastro da rede HealthAtend.AI (fictícia).
 
 Ruim de propósito, como muitos sistemas reais que agentes de CX precisam integrar:
 - XML em ISO-8859-1, nomes de campo crípticos, datas como texto (DDMMAAAA / AAAAMMDDHHMM)
@@ -11,6 +11,14 @@ Configuração por variáveis de ambiente:
     LEGADO_LATENCIA_MIN / LEGADO_LATENCIA_MAX  (segundos)
     LEGADO_TAXA_ERRO                           (0.0 a 1.0)
     LEGADO_TRAVAMENTO_S                        (duração de um "travamento", padrão 12 s)
+    LEGADO_STORAGE                             (memoria | postgres; padrão memoria)
+    DATABASE_URL                               (usado quando LEGADO_STORAGE=postgres)
+
+Estado: agendamentos, protocolos de idempotência e a sequência de números ficam num
+"store" plugável (`legado_mock/store.py`). Em memória para dev/testes; no Postgres
+(`db/003_legado.sql`) no deploy serverless, onde a app é montada em `/legado` dentro da
+app principal (nenhuma rota depende de estar na raiz). Rede e pacientes são estáticos e
+vêm de `data/*.json`.
 """
 
 from __future__ import annotations
@@ -19,13 +27,15 @@ import asyncio
 import json
 import os
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+
+from legado_mock.store import StoreLegado, criar_store
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -46,22 +56,18 @@ class Estado:
     hoje: date
     rede: dict
     pacientes: dict[str, dict]
-    agendamentos: dict[str, dict] = field(default_factory=dict)
-    protocolos: dict[str, str] = field(default_factory=dict)  # NR_PROT_CLI -> NR_AGEND
-    seq: int = 7000
-
-    def proximo_nr(self) -> str:
-        self.seq += 1
-        return f"AG{self.seq:07d}"
+    store: StoreLegado  # agendamentos + protocolos + sequência (memória ou Postgres)
 
 
-def carregar_estado(hoje: date | None = None) -> Estado:
+def carregar_estado(hoje: date | None = None, store: StoreLegado | None = None) -> Estado:
+    """Dados estáticos de `data/*.json` + store escolhido por LEGADO_STORAGE (ou o dado)."""
     rede = json.loads((DATA_DIR / "rede.json").read_text(encoding="utf-8"))
     pacientes = json.loads((DATA_DIR / "pacientes.json").read_text(encoding="utf-8"))
     return Estado(
         hoje=hoje or date.today(),
         rede=rede,
         pacientes={p["carteirinha"]: p for p in pacientes},
+        store=store if store is not None else criar_store(),
     )
 
 
@@ -111,12 +117,6 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
         # metade da agenda já vem "ocupada", de forma determinística por médico+dia
         rnd = random.Random(f"{med['cod']}-{dia.isoformat()}")
         return [s for s in todos if rnd.random() > 0.5]
-
-    def ocupado(estado: Estado, cod_med: str, dt: datetime) -> bool:
-        return any(
-            a["CD_MED"] == cod_med and a["DT_HR"] == dt and a["ST"] == "M"
-            for a in estado.agendamentos.values()
-        )
 
     def medico(estado: Estado, cod: str) -> dict | None:
         return next((m for m in estado.rede["medicos"] if m["cod"] == cod), None)
@@ -171,12 +171,17 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
         ]
         if not meds:
             return xml(ret("20", "ESPECIALIDADE SEM PROFISSIONAL"))
+        n_dias = min(QT_DIAS, 30)
+        ini_dt = datetime(ini.year, ini.month, ini.day)
+        tomados = await estado.store.ocupados(
+            [m["cod"] for m in meds], ini_dt, ini_dt + timedelta(days=max(n_dias, 0))
+        )
         itens = []
-        for d in range(min(QT_DIAS, 30)):
+        for d in range(n_dias):
             dia = ini + timedelta(days=d)
             for m in meds:
                 for s in slots_do_medico(m, dia):
-                    if s > datetime.now() and not ocupado(estado, m["cod"], s):
+                    if s > datetime.now() and (m["cod"], s) not in tomados:
                         itens.append(
                             "<HORARIO>"
                             f"<CD_MED>{m['cod']}</CD_MED>"
@@ -199,14 +204,13 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
         estado: Estado = request.app.state.estado
 
         # Idempotência: o mesmo protocolo do cliente devolve o mesmo agendamento.
-        if NR_PROT_CLI and NR_PROT_CLI in estado.protocolos:
-            nr = estado.protocolos[NR_PROT_CLI]
+        if NR_PROT_CLI and (nr := await estado.store.por_protocolo(NR_PROT_CLI)):
             return xml(ret("00", "PROTOCOLO JA PROCESSADO") + f"<NR_AGEND>{nr}</NR_AGEND>")
 
         # Às vezes a escrita acontece e a resposta se perde no caminho.
         efetiva_antes_de_falhar = random.random() < 0.5
 
-        def efetivar() -> str:
+        async def efetivar() -> str:
             p = estado.pacientes.get(NR_CART.strip().upper())
             if not p:
                 return ret("04", "BENEFICIARIO NAO LOCALIZADO")
@@ -219,47 +223,45 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
                 dt = datetime.strptime(DT_HR, "%Y%m%d%H%M")
             except ValueError:
                 return ret("90", "PARAMETRO DT_HR INVALIDO")
-            if dt not in slots_do_medico(m, dt.date()) or ocupado(estado, CD_MED, dt):
+            if dt not in slots_do_medico(m, dt.date()):
                 return ret("10", "HORARIO INDISPONIVEL")
-            mesma_espec = [
-                a
-                for a in estado.agendamentos.values()
-                if a["NR_CART"] == p["carteirinha"]
-                and a["ST"] == "M"
-                and a["DT_HR"] > datetime.now()
-                and medico(estado, a["CD_MED"])["especialidade"] == m["especialidade"]
-            ]
-            if len(mesma_espec) >= 2:
+            r = await estado.store.marcar(
+                nr_cart=p["carteirinha"],
+                cd_med=CD_MED,
+                dt_hr=dt,
+                prot=NR_PROT_CLI,
+                cods_mesma_espec=[
+                    x["cod"]
+                    for x in estado.rede["medicos"]
+                    if x["especialidade"] == m["especialidade"]
+                ],
+                agora=datetime.now(),
+            )
+            if r.cod == "10":
+                return ret("10", "HORARIO INDISPONIVEL")
+            if r.cod == "12":
                 return ret("12", "LIMITE DE AGENDAMENTOS NA ESPECIALIDADE")
-            nr = estado.proximo_nr()
-            estado.agendamentos[nr] = {
-                "NR_AGEND": nr,
-                "NR_CART": p["carteirinha"],
-                "CD_MED": CD_MED,
-                "DT_HR": dt,
-                "ST": "M",
-            }
-            if NR_PROT_CLI:
-                estado.protocolos[NR_PROT_CLI] = nr
-            return ret("00") + f"<NR_AGEND>{nr}</NR_AGEND>"
+            if r.ja_processado:
+                return ret("00", "PROTOCOLO JA PROCESSADO") + f"<NR_AGEND>{r.nr}</NR_AGEND>"
+            return ret("00") + f"<NR_AGEND>{r.nr}</NR_AGEND>"
 
         if cfg.taxa_erro > 0 and efetiva_antes_de_falhar and random.random() < cfg.taxa_erro:
-            efetivar()
+            await efetivar()
             return HTMLResponse("<h1>502 Bad Gateway</h1>", status_code=502)
         if erro := await caos(request):
             return erro
-        return xml(efetivar())
+        return xml(await efetivar())
 
     @app.post("/cgi-bin/sisag/desmarcar")
     async def desmarcar(request: Request, NR_AGEND: str = Form(...)):
         if erro := await caos(request):
             return erro
         estado: Estado = request.app.state.estado
-        a = estado.agendamentos.get(NR_AGEND.strip().upper())
+        # idempotente: desmarcar de novo não dá erro (devolve a linha como estava antes)
+        a = await estado.store.cancelar(NR_AGEND.strip().upper())
         if not a:
             return xml(ret("30", "AGENDAMENTO NAO LOCALIZADO"))
         ocorrencia = a["ST"] == "M" and (a["DT_HR"] - datetime.now()) < timedelta(hours=24)
-        a["ST"] = "C"  # idempotente: desmarcar de novo não dá erro
         return xml(ret("00") + f"<FL_OCORR>{'S' if ocorrencia else 'N'}</FL_OCORR>")
 
     @app.get("/cgi-bin/sisag/agendamentos.xml")
@@ -268,9 +270,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
             return erro
         estado: Estado = request.app.state.estado
         itens = []
-        for a in estado.agendamentos.values():
-            if a["NR_CART"] != NR_CART.strip().upper() or a["ST"] != "M":
-                continue
+        for a in await estado.store.ativos_do_benef(NR_CART.strip().upper()):
             m = medico(estado, a["CD_MED"])
             itens.append(
                 "<AGEND>"

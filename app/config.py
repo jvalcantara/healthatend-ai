@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     # Sistema legado: URL base. Em produção na Vercel aponta para a própria app (/legado).
     legado_url: str = "http://localhost:8090"
 
+    # Chave Fernet que cifra o cofre de PII no banco (gere com Fernet.generate_key()).
+    # Sem ela, só modo dev (chave derivada fixa, NUNCA use em produção).
+    pii_chave: str | None = None
+    legado_storage: str = "memoria"
+
     # Observabilidade
     logfire_token: str | None = None
     ambiente: str = "dev"

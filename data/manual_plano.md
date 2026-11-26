@@ -1,10 +1,10 @@
-# Manual do Beneficiário: Clínicas Vale Serrano
+# Manual do Beneficiário: HealthAtend.AI
 
 > Documento fictício, criado apenas para este projeto de portfólio. Não corresponde a nenhuma operadora real.
 
 ## 1. Sobre a rede
 
-As Clínicas Vale Serrano são uma rede de atenção primária e especializada no Triângulo Mineiro, com três unidades próprias: Unidade Centro e Unidade Santa Mônica, em Uberlândia, e Unidade Monte Carmelo. O beneficiário pode ser atendido em qualquer unidade, independentemente de onde contratou o plano.
+A HealthAtend.AI é uma rede de atenção primária e especializada no Triângulo Mineiro, com três unidades próprias: Unidade Centro e Unidade Santa Mônica, em Uberlândia, e Unidade Monte Carmelo. O beneficiário pode ser atendido em qualquer unidade, independentemente de onde contratou o plano.
 
 ## 2. Planos disponíveis
 
@@ -75,7 +75,7 @@ Podem ser incluídos como dependentes: cônjuge ou companheiro(a), filhos e ente
 
 ## 10. Privacidade e dados pessoais
 
-As Clínicas Vale Serrano tratam dados pessoais conforme a Lei Geral de Proteção de Dados (LGPD). Informações de saúde de um beneficiário só são fornecidas ao próprio beneficiário ou ao seu representante legal, mediante confirmação de identidade. O atendimento digital nunca informa dados de outro beneficiário, mesmo que seja familiar.
+A HealthAtend.AI trata dados pessoais conforme a Lei Geral de Proteção de Dados (LGPD). Informações de saúde de um beneficiário só são fornecidas ao próprio beneficiário ou ao seu representante legal, mediante confirmação de identidade. O atendimento digital nunca informa dados de outro beneficiário, mesmo que seja familiar.
 
 ## 11. Canais de atendimento
 

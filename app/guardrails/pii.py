@@ -22,6 +22,12 @@ _CPF_FORMATADO = re.compile(r"(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)")
 _TELEFONE = re.compile(r"(?<!\d)(?:\+?55\s?)?(?:\(\d{2}\)\s?|\d{2}\s)?9?\d{4}[-\s]\d{4}(?!\d)")
 _ONZE_DIGITOS = re.compile(r"(?<!\d)\d{10,11}(?!\d)")
 _TOKEN = re.compile(r"\[(CPF|TEL|EMAIL|CART)_\d+\]")
+_TOKEN_PARTES = re.compile(r"^\[(CPF|TEL|EMAIL|CART)_(\d+)\]$")
+
+
+def encontrar_tokens(texto: str) -> list[str]:
+    """Todos os tokens de PII (ex.: `[CPF_1]`) presentes no texto, na ordem."""
+    return [m.group(0) for m in _TOKEN.finditer(texto)]
 
 
 def cpf_valido(digitos: str) -> bool:
@@ -78,3 +84,27 @@ class CofrePII:
     @property
     def tokens(self) -> dict[str, str]:
         return dict(self._por_token)
+
+    def contem(self, token: str) -> bool:
+        return token.strip() in self._por_token
+
+    # ------------------------------------------------------------ serialização
+    # Em serverless (Vercel) cada mensagem pode cair numa instância nova: o cofre é salvo
+    # via `Repositorio.salvar_cofre` e restaurado no início da próxima mensagem.
+    def para_dict(self) -> dict[str, str]:
+        """Mapeamento token → valor real (é o que o Repositorio persiste)."""
+        return dict(self._por_token)
+
+    @classmethod
+    def de_dict(cls, dados: dict[str, str] | None) -> CofrePII:
+        """Reconstrói o cofre. Ignora chaves que não são tokens (ex.: metadados)."""
+        cofre = cls()
+        for token, valor in (dados or {}).items():
+            m = _TOKEN_PARTES.match(token)
+            if not m:
+                continue
+            tipo, n = m.group(1), int(m.group(2))
+            cofre._por_token[token] = valor
+            cofre._por_valor[(tipo, valor)] = token
+            cofre._contadores[tipo] = max(cofre._contadores.get(tipo, 0), n)
+        return cofre

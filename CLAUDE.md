@@ -1,6 +1,6 @@
 # Atende Saúde: instruções para o Claude Code
 
-Sistema multiagente de atendimento para uma rede de clínicas **fictícia** (Clínicas Vale Serrano).
+Sistema multiagente de atendimento para uma rede de clínicas **fictícia**: **HealthAtend.AI**, com a assistente virtual **Serena**.
 Projeto de portfólio: o objetivo é demonstrar agentes em "produção" com ciclo de qualidade medido.
 
 ## Stack

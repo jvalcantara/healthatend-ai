@@ -4,5 +4,5 @@ __pycache__/
 .env
 .pytest_cache/
 .ruff_cache/
-evals/results/*.json
-!evals/results/.gitkeep
+# resultados de evals SÃO versionados (o painel lê na Vercel)
+evals/results/tmp/

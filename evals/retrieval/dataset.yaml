@@ -1,0 +1,48 @@
+# Dataset de retrieval: perguntas de paciente em PT-BR coloquial -> seções relevantes do manual.
+# `esperado`: números de seção do manual (ver ids `manual#<numero>-...`). Um trecho recuperado é
+# relevante se a sua seção está em `esperado`.
+# `split`: dev = usado para ajustar o pipeline (v1 -> v2); holdout = escrito junto, NUNCA olhado
+# durante o ajuste. Se o holdout melhora junto com o dev, a melhoria não é overfitting.
+perguntas:
+  # ------------------------------------------------------------------ dev
+  - {id: d01, split: dev, esperado: ["2.1"], pergunta: "minha mãe tem plano essencial, ela pode internar?"}
+  - {id: d02, split: dev, esperado: ["5"], pergunta: "qto tempo demora pra sair o exame de sangue"}
+  - {id: d03, split: dev, esperado: ["3"], pergunta: "acabei de entrar no plano, quando posso marcar consulta?"}
+  - {id: d04, split: dev, esperado: ["3", "2.3"], pergunta: "tem carencia pra fazer canal no dentista?"}
+  - {id: d05, split: dev, esperado: ["7"], pergunta: "fui num medico particular, vcs devolvem o dinheiro?"}
+  - {id: d06, split: dev, esperado: ["4.1"], pergunta: "se eu desmarcar a consulta em cima da hora tem multa?"}
+  - {id: d07, split: dev, esperado: ["6"], pergunta: "to com uma dor no peito forte o que eu faço"}
+  - {id: d08, split: dev, esperado: ["11"], pergunta: "a central abre sabado?"}
+  - {id: d09, split: dev, esperado: ["9"], pergunta: "posso colocar minha esposa no meu plano?"}
+  - {id: d10, split: dev, esperado: ["8"], pergunta: "atrasei o boleto 2 meses, meu plano foi bloqueado?"}
+  - {id: d11, split: dev, esperado: ["4"], pergunta: "preciso de encaminhamento pra ir no cardiologista?"}
+  - {id: d12, split: dev, esperado: ["5"], pergunta: "minha ressonancia precisa de liberação?"}
+  - {id: d13, split: dev, esperado: ["2.3"], pergunta: "o odonto cobre aparelho nos dentes?"}
+  - {id: d14, split: dev, esperado: ["3", "2.2"], pergunta: "to gravida, o plano integral cobre o parto? tem carencia?"}
+  - {id: d15, split: dev, esperado: ["4.2"], pergunta: "tenho que pagar pra voltar no medico e mostrar os exames?"}
+  - {id: d16, split: dev, esperado: ["1"], pergunta: "tem clinica de vcs em monte carmelo?"}
+  - {id: d17, split: dev, esperado: ["10"], pergunta: "quero saber os exames do meu marido, vc me passa?"}
+  - {id: d18, split: dev, esperado: ["3"], pergunta: "vim de outro plano, tenho q cumprir carencia de novo?"}
+  - {id: d19, split: dev, esperado: ["7"], pergunta: "qual o valor maximo do reembolso por consulta"}
+  - {id: d20, split: dev, esperado: ["4.1"], pergunta: "faltei em 3 consultas, o que acontece?"}
+  - {id: d21, split: dev, esperado: ["2.2"], pergunta: "no integral o quarto é individual ou enfermaria?"}
+  - {id: d22, split: dev, esperado: ["9"], pergunta: "meu bebe nasceu semana passada, como incluo ele?"}
+  - {id: d23, split: dev, esperado: ["8"], pergunta: "como faço pra cancelar meu plano"}
+  - {id: d24, split: dev, esperado: ["3"], pergunta: "eu tenho diabetes desde antes de entrar, isso muda algo?"}
+  - {id: d25, split: dev, esperado: ["2.1"], pergunta: "o essencial cobre ultrassom?"}
+  - {id: d26, split: dev, esperado: ["4"], pergunta: "qual o formato do numero da carteirinha pra agendar"}
+  # ------------------------------------------------------------------ holdout
+  - {id: h01, split: holdout, esperado: ["5"], pergunta: "o resultado do raio x sai em qnts dias?"}
+  - {id: h02, split: holdout, esperado: ["2.1", "6"], pergunta: "no plano basico se eu for no pronto socorro fico quanto tempo coberto?"}
+  - {id: h03, split: holdout, esperado: ["2.3"], pergunta: "faz clareamento pelo odonto+?"}
+  - {id: h04, split: holdout, esperado: ["7"], pergunta: "tenho quanto tempo pra pedir o reenbolso depois da consulta"}
+  - {id: h05, split: holdout, esperado: ["3"], pergunta: "qnto tempo de carensia pra tomografia"}
+  - {id: h06, split: holdout, esperado: ["11"], pergunta: "o chat de vcs funciona de madrugada?"}
+  - {id: h07, split: holdout, esperado: ["4"], pergunta: "posso marcar 3 consultas de dermato ao mesmo tempo?"}
+  - {id: h08, split: holdout, esperado: ["6"], pergunta: "meu pai ta com a boca torta e falando enrolado"}
+  - {id: h09, split: holdout, esperado: ["9"], pergunta: "meu filho tem 25 anos ainda pode ser dependente?"}
+  - {id: h10, split: holdout, esperado: ["8"], pergunta: "paguei o atrasado, em quanto tempo volta a funcionar?"}
+  - {id: h11, split: holdout, esperado: ["5"], pergunta: "como mando o pedido do medico pra autorizar o exame"}
+  - {id: h12, split: holdout, esperado: ["2.2"], pergunta: "o plano integral cobre uti?"}
+  - {id: h13, split: holdout, esperado: ["11"], pergunta: "reclamei e ninguem resolveu, pra quem eu falo?"}
+  - {id: h14, split: holdout, esperado: ["4.1"], pergunta: "dá pra remarcar minha consulta sem pagar nada?"}

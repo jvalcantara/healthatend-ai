@@ -88,7 +88,9 @@ class ServicoAtendimento(Protocol):
     persistir mensagens/eventos, desmascarar a saída, medir uso e latência.
     """
 
-    async def responder(self, conversa_id: str, texto_usuario: str) -> RespostaAtendimento: ...
+    async def responder(
+        self, conversa_id: str, texto_usuario: str, visitante: str | None = None
+    ) -> RespostaAtendimento: ...
 
 
 # ============================================================ contexto (RAG / CAG)
