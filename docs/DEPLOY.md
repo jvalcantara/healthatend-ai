@@ -6,12 +6,7 @@ Tudo roda num único deploy da Vercel: landing page, painel, API e o sistema leg
 1. Crie um projeto na região **South America (São Paulo)**.
 2. **Database → Extensions**: ative `vector`.
 3. **Connect → Connection string → Transaction pooler** (porta 6543): esse é o `DATABASE_URL`.
-4. Prepare o banco (uma vez, da sua máquina):
-   ```bash
-   DATABASE_URL="postgresql://..." uv run python -m scripts.migrar
-   STORAGE=postgres DATABASE_URL="postgresql://..." uv run python -m scripts.ingerir_manual
-   ```
-   O `migrar` cria as tabelas (com RLS ligado); o `ingerir_manual` indexa o manual do plano para o RAG. Os dois podem ser rodados de novo sem problema.
+4. Prepare o banco **sem instalar nada**: no GitHub, cadastre o secret `DATABASE_URL` (Settings → Secrets and variables → Actions) e rode **Actions → "Preparar banco (Supabase)" → Run workflow**. Ele cria as tabelas (com RLS) e indexa o manual. Alternativa local: `make migrar && make ingerir`.
 
 ## 2. Vercel
 1. **Add New → Project** e importe o repositório. O preset **FastAPI** é detectado sozinho; não mexa em Build/Output.
@@ -23,7 +18,7 @@ Tudo roda num único deploy da Vercel: landing page, painel, API e o sistema leg
 | `DATABASE_URL` | connection string do pooler do Supabase |
 | `STORAGE` | `postgres` |
 | `LEGADO_STORAGE` | `postgres` |
-| `PII_CHAVE` | `uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `PII_CHAVE` | uma senha longa inventada (≥ 24 caracteres) ou uma chave Fernet |
 | `VISITANTE_SAL` | qualquer texto longo aleatório |
 | `CRON_SECRET` | qualquer texto longo aleatório (protege a limpeza diária LGPD) |
 | `AMBIENTE` | `producao` |
@@ -40,6 +35,6 @@ Tudo roda num único deploy da Vercel: landing page, painel, API e o sistema leg
 
 ## 3. Depois do deploy
 - Preencha o link do GitHub e do vídeo da demo em `public/assets/links.js`.
-- Gere o Agent Score (`make evals V=v1`), faça commit de `evals/results/v1.json` e o painel mostra o resultado.
+- Gere o Agent Score: cadastre o secret `ANTHROPIC_API_KEY` no GitHub e rode **Actions → "Agent Score" → Run workflow** (versão `v1`). O resultado é commitado sozinho e o painel atualiza no próximo deploy. Alternativa local: `make evals V=v1`.
 - Cron de retenção: já configurado em `vercel.json` (diário às 03h de Brasília).
 - Custo: defina um limite mensal no console da Anthropic; `LIMITE_MSGS_POR_VISITANTE` e `TETO_DIARIO_MSGS` controlam o uso da demo.

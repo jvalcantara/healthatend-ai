@@ -1,10 +1,11 @@
 """Cifra dos valores reais de PII guardados no cofre (Fernet = AES-128-CBC + HMAC).
 
-A chave vem de `PII_CHAVE` (gere com
-`uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`).
+A chave vem de `PII_CHAVE`. Aceita dois formatos:
+- uma chave Fernet (base64 de 32 bytes, `Fernet.generate_key()`), usada como está;
+- qualquer senha longa (≥ 24 caracteres), da qual derivamos a chave com PBKDF2-SHA256
+  (600 mil iterações). Assim quem faz o deploy só precisa inventar uma senha forte.
 
-ATENÇÃO: enquanto o campo `pii_chave` não existe em `app/config.py` (pedido feito ao
-ORQUESTRADOR em COORDENACAO.md), a chave é lida direto com `os.getenv`. Sem a variável,
+Sem a variável,
 usamos uma chave DERIVADA DE UMA FRASE FIXA, pública, **apenas para dev/testes**. Em
 produção a ausência da chave é erro. "Produção" = `AMBIENTE` (settings ou env) em
 prod/producao/production OU `VERCEL_ENV=production` (a Vercel define sozinha; assim um
@@ -40,11 +41,28 @@ def _chave() -> bytes:
     settings = get_settings()
     chave = getattr(settings, "pii_chave", None) or os.getenv("PII_CHAVE")
     if chave:
-        return chave.encode() if isinstance(chave, str) else chave
+        return _normalizar_chave(chave)
     if em_producao():
         raise RuntimeError("PII_CHAVE não configurada: obrigatória em produção.")
     # Fallback de DEV: chave determinística derivada de frase pública. Não protege nada.
     return base64.urlsafe_b64encode(hashlib.sha256(_FRASE_DEV).digest())
+
+
+_SAL_PBKDF2 = b"healthatend.ai/cofre-pii/v1"
+
+
+def _normalizar_chave(chave: str | bytes) -> bytes:
+    bruta = chave.encode() if isinstance(chave, str) else chave
+    bruta = bruta.strip()
+    try:
+        if len(base64.urlsafe_b64decode(bruta)) == 32:
+            return bruta  # já é uma chave Fernet
+    except (ValueError, TypeError):
+        pass
+    if len(bruta) < 24:
+        raise RuntimeError("PII_CHAVE muito curta: use pelo menos 24 caracteres.")
+    derivada = hashlib.pbkdf2_hmac("sha256", bruta, _SAL_PBKDF2, 600_000)
+    return base64.urlsafe_b64encode(derivada)
 
 
 @lru_cache

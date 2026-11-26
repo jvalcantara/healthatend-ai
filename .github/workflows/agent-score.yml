@@ -1,0 +1,58 @@
+name: Agent Score
+
+# Rode pela aba Actions → "Agent Score" → Run workflow, informando a versão (ex.: v1).
+# Roda os 44 casos de avaliação contra a Serena de verdade (custa ~US$ 1–3),
+# salva evals/results/<versao>.json e faz commit no repositório.
+# A Vercel faz o redeploy sozinha e o /painel passa a mostrar o resultado.
+# Requer o secret ANTHROPIC_API_KEY.
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão (v1, v2, v3...)"
+        required: true
+        default: "v1"
+      repeticoes:
+        description: "Repetições por caso (3 mede a variância; 1 é mais barato)"
+        required: true
+        default: "1"
+
+permissions:
+  contents: write
+
+jobs:
+  avaliar:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked
+      - name: Validar versão
+        run: |
+          if ! [[ "${{ inputs.versao }}" =~ ^v[0-9]+$ ]]; then
+            echo "::error::A versão deve ser v1, v2, v3..."
+            exit 1
+          fi
+      - name: Rodar evals
+        run: >
+          uv run python -m evals.run
+          --versao ${{ inputs.versao }}
+          --subset all
+          --repeticoes ${{ inputs.repeticoes }}
+          --saida evals/results/${{ inputs.versao }}.json
+      - name: Resumo
+        if: always()
+        run: |
+          if [ -f evals/results/${{ inputs.versao }}.json ]; then
+            python3 -c "import json;d=json.load(open('evals/results/${{ inputs.versao }}.json'));print('Agent Score:', d.get('agent_score'))" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Salvar resultado no repositório
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add evals/results/${{ inputs.versao }}.json
+          git commit -m "Agent Score ${{ inputs.versao }}" || echo "nada a commitar"
+          git push

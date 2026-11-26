@@ -1,0 +1,30 @@
+name: Preparar banco (Supabase)
+
+# Rode pela aba Actions → "Preparar banco (Supabase)" → Run workflow.
+# Cria as tabelas (com RLS) e indexa o manual do plano para o RAG.
+# Pode ser rodado quantas vezes quiser (é idempotente).
+# Requer o secret DATABASE_URL (connection string do pooler do Supabase).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      STORAGE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked
+      - name: Conferir secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Cadastre o secret DATABASE_URL em Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+      - name: Criar tabelas
+        run: uv run python -m scripts.migrar
+      - name: Indexar o manual (RAG)
+        run: uv run python -m scripts.ingerir_manual
