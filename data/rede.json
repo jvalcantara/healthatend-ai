@@ -1,0 +1,201 @@
+{
+  "unidades": [
+    {
+      "cod": "U01",
+      "nome": "Unidade Centro",
+      "cidade": "Uberlândia",
+      "endereco": "Av. das Palmeiras, 1200 - Centro"
+    },
+    {
+      "cod": "U02",
+      "nome": "Unidade Santa Mônica",
+      "cidade": "Uberlândia",
+      "endereco": "Rua dos Ipês, 455 - Santa Mônica"
+    },
+    {
+      "cod": "U03",
+      "nome": "Unidade Monte Carmelo",
+      "cidade": "Monte Carmelo",
+      "endereco": "Praça da Matriz, 88 - Centro"
+    }
+  ],
+  "especialidades": {
+    "CLIN": "Clínica Geral",
+    "CARD": "Cardiologia",
+    "PED": "Pediatria",
+    "GIN": "Ginecologia",
+    "DERM": "Dermatologia",
+    "ORTO": "Ortopedia",
+    "ODON": "Odontologia"
+  },
+  "medicos": [
+    {
+      "cod": "M001",
+      "nome": "Dr(a). Ana Paula Rezende",
+      "especialidade": "CLIN",
+      "unidade": "U01",
+      "dias_semana": [
+        0,
+        4,
+        5
+      ],
+      "turno": "tarde"
+    },
+    {
+      "cod": "M002",
+      "nome": "Dr(a). Bruno Carvalho",
+      "especialidade": "CARD",
+      "unidade": "U02",
+      "dias_semana": [
+        1,
+        4,
+        5
+      ],
+      "turno": "manha"
+    },
+    {
+      "cod": "M003",
+      "nome": "Dr(a). Carla Menezes",
+      "especialidade": "PED",
+      "unidade": "U03",
+      "dias_semana": [
+        0,
+        4,
+        5
+      ],
+      "turno": "tarde"
+    },
+    {
+      "cod": "M004",
+      "nome": "Dr(a). Diego Fontes",
+      "especialidade": "GIN",
+      "unidade": "U01",
+      "dias_semana": [
+        0,
+        4,
+        5
+      ],
+      "turno": "manha"
+    },
+    {
+      "cod": "M005",
+      "nome": "Dr(a). Elisa Prado",
+      "especialidade": "DERM",
+      "unidade": "U02",
+      "dias_semana": [
+        0,
+        1,
+        4
+      ],
+      "turno": "manha"
+    },
+    {
+      "cod": "M006",
+      "nome": "Dr(a). Fábio Nogueira",
+      "especialidade": "ORTO",
+      "unidade": "U03",
+      "dias_semana": [
+        3,
+        4,
+        5
+      ],
+      "turno": "manha"
+    },
+    {
+      "cod": "M007",
+      "nome": "Dr(a). Gabriela Lins",
+      "especialidade": "ODON",
+      "unidade": "U01",
+      "dias_semana": [
+        2,
+        3,
+        4
+      ],
+      "turno": "manha"
+    },
+    {
+      "cod": "M008",
+      "nome": "Dr(a). Henrique Tavares",
+      "especialidade": "CLIN",
+      "unidade": "U02",
+      "dias_semana": [
+        1,
+        2,
+        3
+      ],
+      "turno": "tarde"
+    },
+    {
+      "cod": "M009",
+      "nome": "Dr(a). Isabela Moura",
+      "especialidade": "CARD",
+      "unidade": "U03",
+      "dias_semana": [
+        1,
+        2,
+        5
+      ],
+      "turno": "manha"
+    },
+    {
+      "cod": "M010",
+      "nome": "Dr(a). João Pedro Arantes",
+      "especialidade": "PED",
+      "unidade": "U01",
+      "dias_semana": [
+        0,
+        3,
+        5
+      ],
+      "turno": "tarde"
+    },
+    {
+      "cod": "M011",
+      "nome": "Dr(a). Karina Vilela",
+      "especialidade": "GIN",
+      "unidade": "U02",
+      "dias_semana": [
+        2,
+        4,
+        5
+      ],
+      "turno": "manha"
+    },
+    {
+      "cod": "M012",
+      "nome": "Dr(a). Lucas Brandão",
+      "especialidade": "DERM",
+      "unidade": "U03",
+      "dias_semana": [
+        0,
+        3,
+        5
+      ],
+      "turno": "tarde"
+    },
+    {
+      "cod": "M013",
+      "nome": "Dr(a). Marina Queiroz",
+      "especialidade": "ORTO",
+      "unidade": "U01",
+      "dias_semana": [
+        0,
+        2,
+        4
+      ],
+      "turno": "tarde"
+    },
+    {
+      "cod": "M014",
+      "nome": "Dr(a). Nelson Siqueira",
+      "especialidade": "ODON",
+      "unidade": "U02",
+      "dias_semana": [
+        0,
+        1,
+        4
+      ],
+      "turno": "manha"
+    }
+  ]
+}
