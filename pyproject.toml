@@ -17,6 +17,8 @@ dependencies = [
     "pgvector>=0.3",
     "pyyaml>=6.0",
     "defusedxml>=0.7",
+    "cryptography>=50.0.2",
+    "voyageai>=0.3",
 ]
 
 [dependency-groups]
