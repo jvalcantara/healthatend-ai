@@ -7,12 +7,24 @@ Ruim de propósito, como muitos sistemas reais que agentes de CX precisam integr
 - às vezes a escrita é efetivada e só DEPOIS a resposta falha (por isso o adapter usa
   chave de idempotência em `marcar`)
 
-Configuração por variáveis de ambiente:
-    LEGADO_LATENCIA_MIN / LEGADO_LATENCIA_MAX  (segundos)
-    LEGADO_TAXA_ERRO                           (0.0 a 1.0)
-    LEGADO_TRAVAMENTO_S                        (duração de um "travamento", padrão 12 s)
+Configuração por variáveis de ambiente (lidas quando a `Config` é criada):
+    LEGADO_LATENCIA_MIN / LEGADO_LATENCIA_MAX  (segundos; padrão 0.8 / 2.5)
+    LEGADO_TAXA_ERRO                           (0.0 a 1.0; padrão 0.05)
+    LEGADO_TRAVAMENTO_S                        (duração de um "travamento"; padrão 4 s)
     LEGADO_STORAGE                             (memoria | postgres; padrão memoria)
     DATABASE_URL                               (usado quando LEGADO_STORAGE=postgres)
+    LEGADO_TOKEN                               (se definido, toda rota exceto /status exige
+                                                o header `X-Legado-Token` com esse valor)
+
+Caos: os padrões (5% de falhas, travamento de 4 s) são SEGUROS para a demo pública, em que
+o legado roda no mesmo processo da API (`app/legado_local.py`) e cada travamento conta no
+tempo da função serverless: 3 tentativas x (2,5 s + 4 s) cabem com folga no `maxDuration`.
+Para estressar de verdade (Docker, `scripts/estresse_legado.py`), suba os valores por env
+(o `docker-compose.yml` usa 10% e 12 s, o legado "ruim de propósito" original).
+
+Segurança: o legado não tem autenticação de usuário (como muitos sistemas internos). Por isso
+ele NÃO é exposto publicamente: em produção a API fala com ele dentro do processo (sem rede),
+sem OpenAPI/docs, e `LEGADO_TOKEN` protege o caso em que ele roda separado (Docker).
 
 Estado: agendamentos, protocolos de idempotência e a sequência de números ficam num
 "store" plugável (`legado_mock/store.py`). Em memória para dev/testes; no Postgres
@@ -24,10 +36,11 @@ vêm de `data/*.json`.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -35,6 +48,8 @@ from xml.sax.saxutils import escape
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 
+from app.relogio import agora
+from app.relogio import hoje as hoje_sp
 from legado_mock.store import StoreLegado, criar_store
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -43,20 +58,29 @@ CD_PLANO = {"ESSENCIAL": "01", "INTEGRAL": "02"}
 ST_BENEF = {"ATIVO": "A", "SUSPENSO": "S", "CANCELADO": "C"}
 
 
+def _env_float(nome: str, padrao: float) -> float:
+    return float(os.getenv(nome) or padrao)
+
+
 @dataclass
 class Config:
-    latencia_min: float = float(os.getenv("LEGADO_LATENCIA_MIN", "0.8"))
-    latencia_max: float = float(os.getenv("LEGADO_LATENCIA_MAX", "2.5"))
-    taxa_erro: float = float(os.getenv("LEGADO_TAXA_ERRO", "0.10"))
-    travamento_s: float = float(os.getenv("LEGADO_TRAVAMENTO_S", "12"))
+    latencia_min: float = field(default_factory=lambda: _env_float("LEGADO_LATENCIA_MIN", 0.8))
+    latencia_max: float = field(default_factory=lambda: _env_float("LEGADO_LATENCIA_MAX", 2.5))
+    taxa_erro: float = field(default_factory=lambda: _env_float("LEGADO_TAXA_ERRO", 0.05))
+    travamento_s: float = field(default_factory=lambda: _env_float("LEGADO_TRAVAMENTO_S", 4.0))
 
 
 @dataclass
 class Estado:
-    hoje: date
     rede: dict
     pacientes: dict[str, dict]
     store: StoreLegado  # agendamentos + protocolos + sequência (memória ou Postgres)
+    hoje_fixo: date | None = None  # só testes; None = data de hoje em São Paulo, NA HORA
+
+    @property
+    def hoje(self) -> date:
+        # Não congela no import: uma instância serverless "quente" atravessa a meia-noite.
+        return self.hoje_fixo or hoje_sp()
 
 
 def carregar_estado(hoje: date | None = None, store: StoreLegado | None = None) -> Estado:
@@ -64,17 +88,38 @@ def carregar_estado(hoje: date | None = None, store: StoreLegado | None = None) 
     rede = json.loads((DATA_DIR / "rede.json").read_text(encoding="utf-8"))
     pacientes = json.loads((DATA_DIR / "pacientes.json").read_text(encoding="utf-8"))
     return Estado(
-        hoje=hoje or date.today(),
         rede=rede,
         pacientes={p["carteirinha"]: p for p in pacientes},
         store=store if store is not None else criar_store(),
+        hoje_fixo=hoje,
     )
 
 
+HEADER_TOKEN = "X-Legado-Token"
+ROTAS_LIVRES = {"/status"}  # healthcheck do Docker; não expõe dado nenhum
+
+
 def criar_app(config: Config | None = None, estado: Estado | None = None) -> FastAPI:
-    app = FastAPI(title="SISAG 2.3 (legado simulado)")
+    # Sem /docs, /redoc e /openapi.json: não publicar o mapa das rotas do legado.
+    app = FastAPI(
+        title="SISAG 2.3 (legado simulado)", docs_url=None, redoc_url=None, openapi_url=None
+    )
     app.state.config = config or Config()
     app.state.estado = estado or carregar_estado()
+
+    @app.middleware("http")
+    async def exigir_token(request: Request, call_next):
+        """Com `LEGADO_TOKEN` definido, exige `X-Legado-Token` igual (comparação constante)."""
+        esperado = os.getenv("LEGADO_TOKEN")
+        caminho = request.scope["path"]
+        raiz = request.scope.get("root_path", "")
+        if raiz and caminho.startswith(raiz):  # montado em /legado: caminho relativo
+            caminho = caminho[len(raiz) :]
+        if esperado and caminho not in ROTAS_LIVRES:
+            recebido = request.headers.get(HEADER_TOKEN, "")
+            if not hmac.compare_digest(recebido.encode(), esperado.encode()):
+                return PlainTextResponse("ACESSO NEGADO", status_code=401)
+        return await call_next(request)
 
     # ------------------------------------------------------------------ helpers
     def xml(corpo: str) -> Response:
@@ -181,7 +226,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
             dia = ini + timedelta(days=d)
             for m in meds:
                 for s in slots_do_medico(m, dia):
-                    if s > datetime.now() and (m["cod"], s) not in tomados:
+                    if s > agora() and (m["cod"], s) not in tomados:
                         itens.append(
                             "<HORARIO>"
                             f"<CD_MED>{m['cod']}</CD_MED>"
@@ -235,7 +280,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
                     for x in estado.rede["medicos"]
                     if x["especialidade"] == m["especialidade"]
                 ],
-                agora=datetime.now(),
+                agora=agora(),
             )
             if r.cod == "10":
                 return ret("10", "HORARIO INDISPONIVEL")
@@ -261,7 +306,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
         a = await estado.store.cancelar(NR_AGEND.strip().upper())
         if not a:
             return xml(ret("30", "AGENDAMENTO NAO LOCALIZADO"))
-        ocorrencia = a["ST"] == "M" and (a["DT_HR"] - datetime.now()) < timedelta(hours=24)
+        ocorrencia = a["ST"] == "M" and (a["DT_HR"] - agora()) < timedelta(hours=24)
         return xml(ret("00") + f"<FL_OCORR>{'S' if ocorrencia else 'N'}</FL_OCORR>")
 
     @app.get("/cgi-bin/sisag/agendamentos.xml")

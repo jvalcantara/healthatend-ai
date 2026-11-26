@@ -6,6 +6,11 @@ O formato canônico é definido pelo agente EVALS; aqui aceitamos variações ra
 - ou uma lista de objetos assim, ou {"versoes": [...]}.
 Formato canônico (EVALS, `schema: healthatend.evals.resultado/1`): `versao`, `data`,
 `agent_score` (0-100), `sub_metricas` (0-100 por categoria), `n_casos`.
+Filtro: só entram execuções "oficiais". Para o schema do EVALS isso exige `subset == "all"` e
+`caos` falso (execuções ad-hoc como `dev`, `v1-caos` ou smoke de PR ficam de fora); formatos
+sem `schema` só são descartados se declararem outro subset ou caos.
+Ordem: cronológica por `data` (ISO; sem fuso = horário de São Paulo); empate ou sem data →
+ordem natural do nome (`v2` antes de `v10`).
 Escala: se o objeto declara `schema` ou tem algum valor > 1, tudo é lido como 0-100;
 senão (formato antigo/alternativo, tudo em 0-1) é convertido para 0-100.
 """
@@ -13,8 +18,11 @@ senão (formato antigo/alternativo, tudo em 0-1) é convertido para 0-100.
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime
 from pathlib import Path
 
+from app.relogio import FUSO
 from app.web.schemas import AgentScore, VersaoScore
 
 DIR_RESULTADOS = Path(__file__).resolve().parent.parent.parent / "evals" / "results"
@@ -39,7 +47,37 @@ def _num(v) -> float | None:
     return float(v)
 
 
+def _oficial(obj: dict) -> bool:
+    """Execução comparável entre versões: dataset completo e legado sem caos."""
+    subset, caos = obj.get("subset"), obj.get("caos")
+    if "schema" in obj:
+        return subset == "all" and not caos
+    return subset in (None, "all") and not caos
+
+
+def _instante(data: str | None) -> datetime | None:
+    if not data:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(data).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=FUSO)
+
+
+def _chave_natural(nome: str) -> list:
+    return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"(\d+)", nome) if p]
+
+
+def _ordem(v: VersaoScore) -> tuple:
+    dt = _instante(v.data)
+    # Sem data vai para o fim (não dá para saber se é anterior); desempate por nome natural.
+    return (dt is None, dt.timestamp() if dt else 0.0, _chave_natural(v.nome))
+
+
 def _normalizar(obj: dict, arquivo: str) -> VersaoScore | None:
+    if not _oficial(obj):
+        return None
     bruto = _primeiro(obj, _CHAVES_SCORE)
     if isinstance(bruto, dict):  # {"agent_score": {"valor": ..}}
         bruto = _primeiro(bruto, ("valor", "total", "score"))
@@ -87,5 +125,5 @@ def carregar_agent_score(diretorio: Path | None = None) -> AgentScore:
             for item in itens:
                 if isinstance(item, dict) and (v := _normalizar(item, arq.name)):
                     versoes.append(v)
-    versoes.sort(key=lambda v: (v.nome, v.data or ""))
+    versoes.sort(key=_ordem)
     return AgentScore(versoes=versoes, disponivel=bool(versoes))

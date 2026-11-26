@@ -1,4 +1,5 @@
-FROM python:3.12-slim
+# Mesma versão de `.python-version` (3.13), usada no venv local e na Vercel.
+FROM python:3.13-slim
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 WORKDIR /app

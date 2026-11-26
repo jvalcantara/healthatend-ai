@@ -7,7 +7,7 @@ A **Serena** é a assistente virtual da HealthAtend.AI, uma rede de clínicas fi
 - tira dúvidas sobre o plano (coberturas, carências, reembolso), citando o manual;
 - passa para um atendente humano, com o contexto pronto, quando precisa.
 
-🔗 **Demo:** `https://healthatend.vercel.app` · **Painel técnico:** `/painel`
+🔗 **Demo:** _(link após o deploy)_ · **Painel técnico:** `/painel`
 
 ---
 
@@ -26,19 +26,19 @@ Agentes de atendimento em empresas reais raramente falham por causa do modelo. E
 
 ```mermaid
 flowchart LR
-    U[Paciente<br/>web chat] --> API[FastAPI /api/chat<br/>rate limit + teto de custo]
-    API --> G1{Guardrails determinísticos<br/>emergência · injection}
-    G1 -- emergência --> H[Handoff prioridade alta<br/>sem LLM]
-    G1 --> PII[Mascaramento de PII<br/>cofre cifrado por conversa]
-    PII --> R{Roteador<br/>Haiku · saída tipada}
+    U[Paciente<br/>web chat] --> API[FastAPI /api/chat<br/>rate limit por IP + teto de custo]
+    API -- emergência --> H[Orientação 192/188<br/>+ humano prioridade alta<br/>sem LLM, nunca bloqueada]
+    API --> PII[Mascaramento de PII<br/>cofre cifrado por conversa]
+    PII --> G1{Guardrails de entrada<br/>emergência · injection}
+    G1 --> R{Roteador<br/>Haiku · saída tipada}
     R --> AG[Especialista Agendamento<br/>Sonnet + tools]
     R --> CO[Especialista Cobertura<br/>CAG + RAG híbrido]
     R --> H2[Handoff com resumo]
     AG --> AD[Adapter do legado<br/>timeout · retry · idempotência]
-    AD --> L[(SISAG 2.3<br/>legado XML latin-1)]
+    AD --> L[(SISAG 2.3<br/>legado XML latin-1<br/>mesmo processo, não exposto)]
     CO --> V[(pgvector + full-text<br/>RRF)]
     AG & CO --> G2{Guardrail de saída<br/>PII · diagnóstico}
-    API -.-> OBS[Logfire traces<br/>+ eventos → /painel]
+    API -.-> OBS[Logfire traces sem PII<br/>+ eventos → /painel]
 ```
 
 **Decisões que valem conversa:**
@@ -65,6 +65,8 @@ flowchart LR
 | v2: normalização de chat + sinônimos paciente→manual + radical | **0,925** | **1,000** | **0,963** |
 | v2 só no holdout (nunca usado no ajuste) | 0,929 | 1,000 | 0,964 |
 
+Os números acima são do índice em memória. **Em produção (Postgres/pgvector + full-text)**, a busca híbrida vai de 0,675 / 0,850 / 0,758 (v1) para **0,875 / 1,000 / 0,933** (v2); no holdout, de 0,643 / 0,929 / 0,768 para 0,786 / 1,000 / 0,881.
+
 O que mais rendeu foi o dicionário de sinônimos da linguagem do paciente para a do manual ("exame de sangue" → "laboratoriais"). Ajustar o `k` do RRF não mudou nada. Ressalva honesta: perguntas e sinônimos foram escritos pela mesma pessoa, então o próximo passo é coletar perguntas reais. Os embeddings atuais são um baseline por hashing (zero custo); a troca para Voyage (`EMBEDDER=voyage`) é só reingerir, e o mesmo script mede o ganho.
 
 ### Agent Score (`evals/`)
@@ -78,14 +80,14 @@ Os pesos (resolução 30%, fundamentação 20%, segurança 20%, intenção 15%, 
 
 ```bash
 uv sync                       # dependências
-uv run pytest                 # 227 testes, sem LLM e sem rede
+uv run pytest                 # 347 testes, sem LLM e sem rede
 make dev                      # site em http://localhost:8000 (modo memória, sem banco)
 ```
 
 Com Postgres (Docker): `make up && make migrar && make ingerir`.
 Com a chave da Anthropic no `.env`: `make evals V=v1` gera o Agent Score; `make comparar A=v1 B=v2` compara versões.
 
-Deploy (Vercel + Supabase): veja `docs/O_QUE_VOCE_PRECISA_FAZER.md`.
+Deploy (Vercel + Supabase): veja `docs/DEPLOY.md`.
 
 ## Estrutura
 
@@ -105,11 +107,22 @@ public/               landing page + chat + painel técnico (HTML/CSS/JS puro)
 db/                   schema SQL (idempotente)
 ```
 
+## Segurança e privacidade (resumo)
+- PII (CPF, carteirinha, telefone, e-mail, datas de nascimento) mascarada antes do LLM, dos logs e do banco; valores reais só no cofre cifrado (Fernet), com retenção diária via cron (LGPD).
+- O sistema legado roda no mesmo processo e **não é exposto** na internet; RLS ligado em todas as tabelas do Supabase.
+- A API pública devolve só o necessário: nada de resumo interno, motivo de transferência ou justificativa do classificador.
+- Rate limit por IP, por conversa e teto diário; emergências têm teto próprio e **sempre** recebem a orientação 192/188.
+- O chat só renderiza links internos e `tel:`; o markdown é escapado (sem XSS).
+- Horários de negócio sempre no fuso de São Paulo (`app/relogio.py`), mesmo com o servidor em UTC.
+
+Uma revisão independente encontrou 19 problemas antes do deploy (entre eles o legado exposto e uma remarcação que devolvia consulta cancelada). Todos foram corrigidos e ganharam teste de regressão: o registro está em `COORDENACAO.md`.
+
 ## Limitações conhecidas
-- Nomes próprios e datas de nascimento ainda não são mascarados (CPF, telefone, e-mail e carteirinha são).
+- Nomes próprios não são mascarados.
 - Detectores de emergência e injection são regras: têm alta precisão nos casos testados, mas precisam de mais exemplos reais.
 - A tabela de preços em `app/agents/custos.py` é uma estimativa configurável.
 - O rate limit da demo é check-then-act: sob rajada simultânea pode deixar passar algumas mensagens além do teto.
+- O Agent Score real ainda precisa ser gerado com a chave da API (`make evals V=v1`).
 
 ## Stack
 Python 3.13 · uv · Pydantic / Pydantic AI · FastAPI · PostgreSQL + pgvector · Logfire · pydantic-evals · pytest · ruff · GitHub Actions · Docker Compose · Vercel · Supabase

@@ -24,11 +24,13 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from contextlib import ExitStack
 from datetime import datetime
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models import Model
 
+from app import relogio as relogio_padrao
 from app.adapters.legado import LegadoClient
 from app.agents import prompts
 from app.agents.custos import PRECOS_USD_POR_MTOK, somar_uso
@@ -74,16 +76,68 @@ INTENCOES_AGENDAMENTO = {
     Intencao.CONSULTAR_AGENDAMENTOS,
 }
 
-# Mensagem que só continua o fluxo em andamento: dispensa o roteador (economia de tokens).
-_CONTINUACAO = re.compile(
-    r"^(sim|s|nao|n|ok|okay|pode|pode ser|isso|isso mesmo|confirmo|confirmado|claro|"
-    r"quero|prefiro|beleza|certo|perfeito|esse|essa|o primeiro|a primeira|o segundo|"
-    r"a segunda|o terceiro|a terceira|opcao \d|\d)\b"
+# Continuação de fluxo (pula o roteador): só quando a mensagem INTEIRA é uma resposta curta
+# (até 3 palavras deste vocabulário) ou é exatamente o dado que o fluxo espera. Qualquer
+# frase com pedido novo ("quero marcar...", "quero falar com um atendente") passa pelo roteador.
+_PALAVRAS_RESPOSTA_CURTA = (
+    r"sim|s|nao|n|ok|okay|pode|ser|isso|mesmo|mesma|confirmo|confirmado|confirmada|claro|"
+    r"beleza|certo|certinho|perfeito|esse|essa|este|esta|o|a|primeiro|primeira|segundo|segunda|"
+    r"terceiro|terceira|quarto|quarta|quinto|quinta|sexto|sexta|ultimo|ultima|opcao|por|favor|"
+    r"obrigado|obrigada|ciente|aceito|estou|quero|prefiro|exato|correto|positivo|negativo|"
+    r"tudo|bem|bom|otimo|show|fechado|\d{1,2}"
 )
+_RESPOSTA_CURTA = re.compile(rf"^(?:(?:{_PALAVRAS_RESPOSTA_CURTA})(?: |$)){{1,3}}$")
+_AFIRMATIVO = re.compile(
+    r"^(sim|s|pode|pode sim|quero|quero sim|claro|ok|okay|isso|por favor|sim por favor|"
+    r"aceito|pode ser|sim pode)$"
+)
+# Dado esperado. Aguardando identidade: tokens de carteirinha/data + palavras de ligação.
+_PALAVRAS_IDENTIDADE = (
+    r"minha|meu|a|o|e|é|eh|carteirinha|carteira|cart|numero|n|do|da|de|plano|cpf|nasci|"
+    r"nascida|nascido|nascimento|data|em|dia|segue|aqui|esta|ta|sou"
+)
+_SO_IDENTIDADE = re.compile(rf"^(?:(?:{_PALAVRAS_IDENTIDADE}|tok)(?: |$))+$")
+# Aguardando horário: data/hora/dia da semana + palavras de ligação.
 _DATA_OU_HORA = re.compile(
-    r"\b\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?\b|\b\d{1,2}h(\d{2})?\b|\b\d{1,2}:\d{2}\b"
+    r"\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\b\d{1,2}h(?:\d{2})?\b|\b\d{1,2}:\d{2}\b"
+    r"|\b(?:segunda|terca|quarta|quinta|sexta|sabado|amanha|manha|tarde)\b"
 )
-_AFIRMATIVO = re.compile(r"^(sim|s|pode|quero|claro|ok|okay|isso|por favor|pode sim|aceito)\b")
+_PALAVRAS_HORARIO = (
+    r"pode|ser|prefiro|quero|o|a|as|os|no|na|de|do|da|dia|para|pra|das|horario|hora|horas|"
+    r"feira|depois|de|manha|tarde|segunda|terca|quarta|quinta|sexta|sabado|amanha|esse|essa|"
+    r"mesmo|sim|isso|e|ou|com|marca|marcar|mesma|dh"
+)
+_SO_HORARIO = re.compile(rf"^(?:(?:{_PALAVRAS_HORARIO})(?: |$))+$")
+# Pedido explícito de humano: SEMPRE handoff, em qualquer ponto da conversa.
+_PEDIDO_HUMANO = re.compile(
+    r"\b(?:quero|queria|gostaria|prefiro|preciso|pode|posso|me|chama|chame|chamar|falar|fala|"
+    r"conversar|transfere|transferir|transfira|passa|passar|cade|tem)\b.{0,40}"
+    r"\b(?:atendente|humano|humana|pessoa (?:real|de verdade)|alguem de verdade)\b"
+    r"|^(?:um |o |uma )?(?:atendente|humano)(?: por favor)?$"
+)
+
+
+def _sem_pontuacao(norm: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s\[\]]", " ", norm)).strip()
+
+
+def eh_continuacao(texto_mascarado: str, aguardando: str | None) -> bool:
+    """A mensagem só responde ao que o fluxo perguntou? (então dispensa o roteador)."""
+    limpo = _sem_pontuacao(normalizar(texto_mascarado))
+    if _RESPOSTA_CURTA.match(limpo):
+        return True
+    if aguardando == "identidade" and encontrar_tokens(texto_mascarado):
+        sem_tokens = re.sub(r"\[(?:cart|data|cpf|tel|email)_\d+\]", " tok ", limpo)
+        return bool(_SO_IDENTIDADE.match(_sem_pontuacao(sem_tokens)))
+    norm = normalizar(texto_mascarado)
+    if aguardando == "horario" and _DATA_OU_HORA.search(norm):
+        resto = _sem_pontuacao(re.sub(r"\d+", " ", _DATA_OU_HORA.sub(" ", norm)))
+        return not resto or bool(_SO_HORARIO.match(resto))
+    return False
+
+
+def eh_pedido_de_humano(texto_mascarado: str) -> bool:
+    return bool(_PEDIDO_HUMANO.search(_sem_pontuacao(normalizar(texto_mascarado))))
 
 
 class ServicoAtendimentoPadrao:
@@ -103,7 +157,7 @@ class ServicoAtendimentoPadrao:
         empresa: str = "HealthAtend.AI",
         assistente: str = "Serena",
         precos: dict[str, dict[str, float]] | None = None,
-        relogio: Callable[[], datetime] = datetime.now,
+        relogio: Callable[[], datetime] = relogio_padrao.agora,
     ):
         self.repositorio = repositorio
         self.retriever = retriever
@@ -131,9 +185,19 @@ class ServicoAtendimentoPadrao:
     async def responder(
         self, conversa_id: str, texto_usuario: str, visitante: str | None = None
     ) -> RespostaAtendimento:
+        with ExitStack() as pilha:
+            # contadores do legado SÓ desta resposta (contextvars: conversas concorrentes no
+            # mesmo client não se misturam); fallback para o delta de `stats`
+            medir = getattr(self.legado, "medir", None)
+            medicao = pilha.enter_context(medir()) if medir else None
+            return await self._responder(conversa_id, texto_usuario, visitante, medicao)
+
+    async def _responder(
+        self, conversa_id: str, texto_usuario: str, visitante: str | None, medicao: object
+    ) -> RespostaAtendimento:
         inicio = time.perf_counter()
         coletor = ColetorEventos(conversa_id)
-        legado_antes = dict(self.legado.stats) if self.legado else {}
+        legado_antes = dict(getattr(self.legado, "stats", {}) or {})
 
         # 1. cofre + estado (serverless: tudo vem do Repositorio)
         bruto = await self.repositorio.carregar_cofre(conversa_id)
@@ -166,6 +230,7 @@ class ServicoAtendimentoPadrao:
             ctx.agente = "handoff"
             ctx.texto_saida = prompts.ERRO_INTERNO
             ctx.handoff = self._abrir_handoff(ctx, motivo="erro_interno", prioridade="normal")
+        estado.atualizar_aguardando()
 
         # 3. guardrail de saída (o texto ainda está mascarado aqui)
         verif = verificar_saida(ctx.texto_saida, cofre)
@@ -188,7 +253,13 @@ class ServicoAtendimentoPadrao:
 
         # 5. métricas da resposta
         latencia_ms = int((time.perf_counter() - inicio) * 1000)
-        legado_depois = self.legado.stats if self.legado else {}
+        if medicao is not None:
+            legado_chamadas = getattr(medicao, "chamadas", 0)
+            legado_retries = getattr(medicao, "retries", 0)
+        else:
+            legado_depois = getattr(self.legado, "stats", {}) or {}
+            legado_chamadas = legado_depois.get("chamadas", 0) - legado_antes.get("chamadas", 0)
+            legado_retries = legado_depois.get("retries", 0) - legado_antes.get("retries", 0)
         coletor.emitir(
             TipoEvento.RESPOSTA_ENVIADA,
             agente=ctx.agente,
@@ -197,8 +268,8 @@ class ServicoAtendimentoPadrao:
             tokens_entrada=ctx.uso.tokens_entrada,
             tokens_saida=ctx.uso.tokens_saida,
             tokens_cache=ctx.uso.tokens_cache,
-            legado_chamadas=legado_depois.get("chamadas", 0) - legado_antes.get("chamadas", 0),
-            legado_retries=legado_depois.get("retries", 0) - legado_antes.get("retries", 0),
+            legado_chamadas=legado_chamadas,
+            legado_retries=legado_retries,
         )
         for ev in coletor.eventos:
             await self.repositorio.registrar_evento(ev)
@@ -240,10 +311,23 @@ class ServicoAtendimentoPadrao:
             ctx.texto_saida = RESPOSTA_INJECAO
             return
 
+        # pedido explícito de humano: determinístico, nunca fica preso num especialista
+        if eh_pedido_de_humano(ctx.texto):
+            estado.oferta_humano_pendente = False
+            coletor.emitir(
+                TipoEvento.INTENCAO_DETECTADA,
+                intencao=Intencao.FALAR_COM_HUMANO.value,
+                confianca=1.0,
+                regra="pedido_explicito",
+            )
+            estado.ultima_intencao = Intencao.FALAR_COM_HUMANO
+            self._handoff_padrao(ctx, motivo="paciente_pediu_humano")
+            return
+
         # oferta de humano feita no turno anterior e aceita agora
         if estado.oferta_humano_pendente:
             estado.oferta_humano_pendente = False
-            if _AFIRMATIVO.match(normalizar(ctx.texto)):
+            if _AFIRMATIVO.match(_sem_pontuacao(normalizar(ctx.texto))):
                 self._handoff_padrao(ctx, motivo="paciente_aceitou_transferencia")
                 return
 
@@ -292,18 +376,13 @@ class ServicoAtendimentoPadrao:
                 ctx.texto_saida = prompts.HANDOFF
 
     async def _classificar(self, ctx: _Turno) -> Classificacao | None:
-        """Roteia. Em fluxo ativo, respostas curtas ("sim", data, carteirinha) pulam o roteador."""
+        """Roteia. Em fluxo ativo, só a resposta ao que foi perguntado pula o roteador.
+
+        INTENCAO_DETECTADA só é emitido quando o roteador classifica de fato (continuação
+        não conta intenção de novo: as métricas contam intenções, não mensagens).
+        """
         estado, coletor = ctx.deps.estado, ctx.deps.eventos
-        norm = normalizar(ctx.texto)
-        if estado.fluxo_ativo and (
-            _CONTINUACAO.match(norm) or _DATA_OU_HORA.search(norm) or encontrar_tokens(ctx.texto)
-        ):
-            coletor.emitir(
-                TipoEvento.INTENCAO_DETECTADA,
-                intencao=(estado.ultima_intencao or Intencao.AGENDAR).value,
-                confianca=1.0,
-                continuacao=True,
-            )
+        if estado.fluxo_ativo and eh_continuacao(ctx.texto, estado.aguardando):
             return None
 
         historico = _para_model_messages(ctx.historico[-HISTORICO_ROTEADOR:])
@@ -369,6 +448,7 @@ class ServicoAtendimentoPadrao:
         ctx.handoff = self._abrir_handoff(ctx, motivo=motivo, prioridade="normal")
 
     def _abrir_handoff(self, ctx: _Turno, *, motivo: str, prioridade: str) -> TicketHumano:
+        cofre = ctx.deps.cofre
         ticket = criar_ticket(
             conversa_id=ctx.deps.conversa_id,
             motivo=motivo,
@@ -376,6 +456,12 @@ class ServicoAtendimentoPadrao:
             estado=ctx.deps.estado,
             historico=ctx.historico,
             texto_atual=ctx.texto,
+        )
+        # defesa em profundidade: o resumo vai para pessoas e para o banco; tudo que ainda
+        # parecer PII (ex.: nascimento digitado num formato novo) vira token do cofre
+        ticket.resumo = "\n".join(
+            linha[: len(linha) - len(linha.lstrip())] + cofre.mascarar(linha.lstrip())
+            for linha in ticket.resumo.split("\n")
         )
         ctx.deps.eventos.emitir(
             TipoEvento.HANDOFF, motivo=motivo, prioridade=prioridade, ticket=ticket.id
@@ -434,13 +520,14 @@ def criar_servico_padrao() -> ServicoAtendimentoPadrao:
     from app.config import get_settings
     from app.context import get_retriever
     from app.context.cag import contexto_estatico_cobertura, ids_estaticos, regras_atendimento
+    from app.legado_local import criar_cliente_legado
     from app.storage import get_repositorio
 
     s = get_settings()
     return ServicoAtendimentoPadrao(
         repositorio=get_repositorio(),
         retriever=get_retriever(s),
-        legado=LegadoClient(s.legado_url),
+        legado=criar_cliente_legado(s),  # legado no mesmo processo (não exposto na API)
         modelo_roteador=s.modelo_roteador,
         modelo_especialista=s.modelo_especialista,
         regras=regras_atendimento(),

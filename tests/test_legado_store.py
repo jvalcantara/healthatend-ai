@@ -2,7 +2,7 @@
 
 import asyncio
 import random
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from app.adapters.legado import LegadoClient
 from app.models import Especialidade
+from app.relogio import agora, hoje
 from legado_mock.server import Config, carregar_estado, criar_app
 from legado_mock.store import StoreMemoria, StorePostgres, criar_store
 
@@ -23,7 +24,7 @@ def _http(app) -> httpx.AsyncClient:
 async def _um_horario(store, esp=Especialidade.ORTO):
     app = criar_app(SEM_CAOS, carregar_estado(store=store))
     cliente = LegadoClient(http=_http(app), backoff_base=0.0)
-    h = (await cliente.buscar_horarios(esp, datetime.now().date() + timedelta(days=1), 14))[0]
+    h = (await cliente.buscar_horarios(esp, agora().date() + timedelta(days=1), 14))[0]
     await cliente.aclose()
     return app, h
 
@@ -57,7 +58,7 @@ async def test_mesmo_horario_dois_pacientes_concorrentes(store_legado, pacientes
                 dt_hr=h.data_hora,
                 prot=f"P-{i}",
                 cods_mesma_espec=[h.cod_medico],
-                agora=datetime.now(),
+                agora=agora(),
             )
             for i, p in enumerate(ativos)
         )
@@ -67,7 +68,7 @@ async def test_mesmo_horario_dois_pacientes_concorrentes(store_legado, pacientes
 
 async def test_limite_por_especialidade(store_legado, paciente_ativo):
     cart = paciente_ativo["carteirinha"]
-    base = datetime.now().replace(second=0, microsecond=0) + timedelta(days=3)
+    base = agora().replace(second=0, microsecond=0) + timedelta(days=3)
     cods = ["M1", "M2"]
     r = [
         await store_legado.marcar(
@@ -76,7 +77,7 @@ async def test_limite_por_especialidade(store_legado, paciente_ativo):
             dt_hr=base + timedelta(hours=i),
             prot="",
             cods_mesma_espec=cods,
-            agora=datetime.now(),
+            agora=agora(),
         )
         for i in range(3)
     ]
@@ -85,14 +86,14 @@ async def test_limite_por_especialidade(store_legado, paciente_ativo):
 
 
 async def test_cancelar_devolve_estado_anterior(store_legado, paciente_ativo):
-    dt = datetime.now().replace(second=0, microsecond=0) + timedelta(days=2)
+    dt = agora().replace(second=0, microsecond=0) + timedelta(days=2)
     r = await store_legado.marcar(
         nr_cart=paciente_ativo["carteirinha"],
         cd_med="M1",
         dt_hr=dt,
         prot="X",
         cods_mesma_espec=["M1"],
-        agora=datetime.now(),
+        agora=agora(),
     )
     antes = await store_legado.cancelar(r.nr)
     assert antes["ST"] == "M" and antes["DT_HR"] == dt
@@ -106,10 +107,34 @@ async def test_cancelar_devolve_estado_anterior(store_legado, paciente_ativo):
         dt_hr=dt,
         prot="Y",
         cods_mesma_espec=["M1"],
-        agora=datetime.now(),
+        agora=agora(),
     )
     assert r2.cod == "00"
-    assert await store_legado.por_protocolo("X") == r.nr
+    # protocolo de agendamento CANCELADO não é mais "já processado"
+    assert await store_legado.por_protocolo("X") is None
+    assert await store_legado.por_protocolo("Y") == r2.nr
+
+
+async def test_remarcar_mesmo_protocolo_apos_cancelar(store_legado, paciente_ativo):
+    """agendar -> cancelar -> agendar de novo com o MESMO protocolo = número NOVO e ativo."""
+    app = criar_app(SEM_CAOS, carregar_estado(store=store_legado))
+    cliente = LegadoClient(http=_http(app), backoff_base=0.0)
+    h = (await cliente.buscar_horarios(Especialidade.CLIN, hoje() + timedelta(days=2), 14))[0]
+    cart = paciente_ativo["carteirinha"]
+    a = await cliente.agendar(cart, h.cod_medico, h.data_hora, protocolo="P-REMARCA")
+    # repetir com o agendamento ATIVO é idempotente: mesmo número
+    assert (
+        await cliente.agendar(cart, h.cod_medico, h.data_hora, protocolo="P-REMARCA")
+    ).numero == a.numero
+    await cliente.cancelar(a.numero)
+    b = await cliente.agendar(cart, h.cod_medico, h.data_hora, protocolo="P-REMARCA")
+    assert b.numero != a.numero
+    assert [x.numero for x in await cliente.listar_agendamentos(cart)] == [b.numero]
+    # e de novo idempotente sobre o novo ativo
+    assert (
+        await cliente.agendar(cart, h.cod_medico, h.data_hora, protocolo="P-REMARCA")
+    ).numero == b.numero
+    await cliente.aclose()
 
 
 async def test_grava_antes_de_falhar_e_retry_recupera(store_legado, paciente_ativo, monkeypatch):
@@ -156,7 +181,7 @@ async def test_estado_persiste_entre_instancias_postgres(schema_pg, paciente_ati
         dt_hr=h.data_hora,
         prot="PERSISTE",
         cods_mesma_espec=[h.cod_medico],
-        agora=datetime.now(),
+        agora=agora(),
     )
     await s1.fechar()
     s2 = StorePostgres(dsn, schema=schema)

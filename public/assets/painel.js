@@ -136,12 +136,14 @@
 
   function renderScore(dados) {
     var alvo = document.getElementById("score-conteudo");
-    var versoes = (dados.versoes || []).filter(function (v) { return v.score != null || Object.keys(v.sub_metricas || {}).length; }).slice(-4);
+    // A API já entrega as versões OFICIAIS (subset all, sem caos) em ordem cronológica.
+    var todas = (dados.versoes || []).filter(function (v) { return v.score != null || Object.keys(v.sub_metricas || {}).length; });
+    var versoes = todas.length > 4 ? [todas[0]].concat(todas.slice(-3)) : todas; // 1ª + 3 últimas
     if (!versoes.length) {
       alvo.innerHTML = '<p class="vazio">Ainda não há resultados de avaliação publicados. Rode <code>make evals</code> para gerar <code>evals/results/*.json</code>; o gráfico v1 vs v2 aparece aqui automaticamente.</p>';
       return;
     }
-    var ult = versoes[versoes.length - 1], pri = versoes[0];
+    var ult = versoes[versoes.length - 1], pri = versoes[0]; // 1ª e última em ordem cronológica
     var topo = '<div class="score-topo"><span class="grande">' + (ult.score != null ? Math.round(ult.score) : "–") + "</span><span>" + esc(ult.nome) + (ult.data ? " · " + esc(String(ult.data).slice(0, 10)) : "") + (ult.n_casos ? " · " + ult.n_casos + " casos" : "") + "</span>";
     if (versoes.length > 1 && ult.score != null && pri.score != null) {
       var d = ult.score - pri.score;

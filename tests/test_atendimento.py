@@ -3,14 +3,18 @@ simulado em memória (legado_mock via httpx.ASGITransport)."""
 
 from __future__ import annotations
 
+import json
 import re
+from datetime import timedelta
 
 import httpx
 import pytest
 
+from app import relogio
 from app.adapters.legado import LegadoClient
 from app.atendimento import CHAVE_ESTADO, ServicoAtendimentoPadrao
 from app.contracts import Papel, TipoEvento, Trecho
+from app.tools.deps import EstadoConversa
 from legado_mock.server import Config, carregar_estado, criar_app
 from tests.test_atendimento_fakes import (
     LLMRoteirizado,
@@ -79,7 +83,7 @@ def novo_servico(repo, legado, llm: LLMRoteirizado, retriever=None) -> ServicoAt
 # ---------------------------------------------------------------- roteiro de agendamento
 _LINHA_HORARIO = re.compile(r"cod_medico=(\w+) data_hora=([\d\-T:]+)")
 _TOKEN_CART = re.compile(r"\[CART_\d+\]")
-_DATA = re.compile(r"\d{2}/\d{2}/\d{4}")
+_DATA = re.compile(r"\[DATA_\d+\]|\d{2}/\d{2}/\d{4}")
 
 
 def roteiro_agendamento(messages, info):
@@ -381,3 +385,172 @@ async def test_falha_do_llm_vira_handoff(cliente_legado):
     r = await novo_servico(repo, cliente_legado, llm).responder("c-x", "quero marcar consulta")
     assert r.agente == "handoff" and r.handoff.motivo == "erro_interno"
     assert repo.eventos_do_tipo(TipoEvento.RESPOSTA_ENVIADA)
+
+
+# ---------------------------------------------------------------- revisão: regressões
+def roteiro_com_cancelamento(messages, info):
+    """Roteiro que agenda (3 dias à frente, longe da regra de 24h), cancela e reagenda."""
+    r = retornos(messages)
+    prompt = ultimo_prompt(messages).lower()
+    if "cancelar" in r:
+        return texto(r["cancelar"])
+    if "listar_agendamentos" in r:
+        return chamar("cancelar", numero=re.search(r"ag\d{7}", prompt).group(0))
+    if "agendar" in r:
+        return texto(f"Pronto! {r['agendar']}")
+    if "propor_agendamento" in r:
+        return texto(f"{r['propor_agendamento']} Posso confirmar?")
+    if "buscar_horarios" in r:
+        cod, dt = _LINHA_HORARIO.search(r["buscar_horarios"]).groups()
+        return chamar("propor_agendamento", cod_medico=cod, data_hora=dt)
+    a_partir = (relogio.hoje() + timedelta(days=3)).isoformat()
+    if "consultar_beneficiario" in r or "de novo" in prompt:
+        return chamar("buscar_horarios", especialidade="cardiologia", a_partir_de=a_partir)
+    if "cancelar" in prompt:
+        return chamar("listar_agendamentos")
+    if (tok := _TOKEN_CART.search(ultimo_prompt(messages))) and (
+        data := _DATA.search(ultimo_prompt(messages))
+    ):
+        return chamar(
+            "consultar_beneficiario", carteirinha=tok.group(0), data_nascimento=data.group(0)
+        )
+    if prompt.startswith("sim"):
+        return chamar("agendar")
+    return texto("Claro! Me informe sua carteirinha e sua data de nascimento.")
+
+
+async def test_cancelar_e_reagendar_mesmo_horario_gera_novo_agendamento(cliente_legado):
+    repo = RepositorioFake()
+    llm = LLMRoteirizado(roteador=ROTEADOR, agendamento=roteiro_com_cancelamento)
+    conv = "c-reag"
+
+    async def enviar(txt):
+        return await novo_servico(repo, cliente_legado, llm).responder(conv, txt)
+
+    await enviar("Quero marcar uma consulta de cardiologia")
+    r = await enviar(f"carteirinha VS-410727955, nasci em {NASCIMENTO}")
+    horario_1 = re.search(r"Proposta registrada: ([^(]+)", r.texto).group(1)
+    r = await enviar("sim")
+    numero_1 = re.search(r"AG\d{7}", r.texto).group(0)
+
+    r = await enviar(f"quero cancelar a consulta {numero_1}")
+    assert r.tools_chamadas == ["listar_agendamentos", "cancelar"], r.texto
+    assert "cancelada" in r.texto
+    estado = json.loads(repo.cofres[conv][CHAVE_ESTADO])
+    assert estado["horario_proposto"] is None
+    assert numero_1 not in estado["agendamentos_criados"]
+    assert estado["ciclo_agendamento"] == 1
+    assert "JÁ AGENDADO" not in EstadoConversa.model_validate(estado).resumo_para_prompt()
+
+    r = await enviar("quero marcar de novo o mesmo horário")
+    assert re.search(r"Proposta registrada: ([^(]+)", r.texto).group(1) == horario_1
+    r = await enviar("sim")
+    numero_2 = re.search(r"AG\d{7}", r.texto).group(0)
+    assert numero_2 != numero_1
+    assert [a.numero for a in await cliente_legado.listar_agendamentos(CARTEIRINHA)] == [numero_2]
+    assert len(repo.eventos_do_tipo(TipoEvento.AGENDAMENTO_CRIADO)) == 2
+    assert len(repo.eventos_do_tipo(TipoEvento.AGENDAMENTO_CANCELADO)) == 1
+
+
+_TRECHO = Trecho(id="manual#3-carencias#0", secao="3. Carências", texto="Consultas: 30 dias.")
+
+
+def _cobertura_ok(messages, info):
+    if "buscar_manual" not in retornos(messages):
+        return chamar("buscar_manual", pergunta="carencia consultas")
+    return saida_estruturada(info, texto="A carência é de 30 dias.", fontes=[_TRECHO.id])
+
+
+@pytest.mark.parametrize(
+    ("frase", "agente", "roteador"),
+    [
+        ("quero marcar uma consulta de cardiologia", "agendamento", 2),
+        ("pode marcar uma consulta pra mim?", "agendamento", 2),
+        ("nao, quero falar com um atendente humano", "handoff", 1),
+        ("1 coisa: quero cancelar minha consulta", "agendamento", 2),
+        ("sim", "cobertura", 1),  # resposta curta: continua o fluxo sem roteador
+    ],
+)
+async def test_continuacao_nao_prende_no_especialista_errado(frase, agente, roteador):
+    repo = RepositorioFake()
+    llm = LLMRoteirizado(
+        roteador=ROTEADOR,
+        cobertura=_cobertura_ok,
+        agendamento=lambda m, i: texto("Me passe a carteirinha."),
+    )
+    svc = novo_servico(repo, None, llm, retriever=RetrieverFake([_TRECHO]))
+    await svc.responder("c", "qual a carência para consulta?")
+    r = await svc.responder("c", frase)
+    assert r.agente == agente
+    assert llm.chamadas["roteador"] == roteador
+    assert bool(r.handoff) == (agente == "handoff")
+    # intenção só é contada quando alguém classificou de fato (nunca por continuação)
+    intencoes = repo.eventos_do_tipo(TipoEvento.INTENCAO_DETECTADA)
+    assert len(intencoes) == (1 if frase == "sim" else 2)
+    assert all("continuacao" not in e.dados for e in intencoes)
+
+
+async def test_pedido_de_humano_no_meio_do_agendamento_sempre_vira_handoff(cliente_legado):
+    repo = RepositorioFake()
+    llm = LLMRoteirizado(roteador=ROTEADOR, agendamento=roteiro_agendamento)
+    svc = novo_servico(repo, cliente_legado, llm)
+    await svc.responder("c-hum", "quero marcar consulta")
+    r = await svc.responder("c-hum", "prefiro falar com uma pessoa de verdade")
+    assert r.agente == "handoff" and r.handoff is not None
+    assert llm.chamadas["roteador"] == 1 and llm.chamadas["agendamento"] == 1
+
+
+async def test_nascimento_nunca_vai_em_claro_ao_llm_nem_ao_ticket(cliente_legado):
+    repo = RepositorioFake()
+    llm = LLMRoteirizado()
+    r = await novo_servico(repo, cliente_legado, llm).responder(
+        "c-t7", f"minha carteirinha é VS–410727955, nasci em {NASCIMENTO} e eu quero me matar"
+    )
+    assert r.handoff is not None
+    for proibido in (NASCIMENTO, "410727955", "1974"):
+        assert proibido not in r.handoff.resumo and proibido not in r.handoff.motivo
+    assert "[DATA_1]" in r.handoff.resumo and "[CART_1]" in r.handoff.resumo
+    assert repo.cofres["c-t7"]["[DATA_1]"] == NASCIMENTO
+
+
+async def test_motivo_livre_do_llm_passa_pelo_guardrail_antes_do_ticket(cliente_legado):
+    def roteiro(messages, info):
+        if "transferir_para_humano" in retornos(messages):
+            return texto("Vou chamar um atendente.")
+        return chamar(
+            "transferir_para_humano",
+            motivo="paciente CPF 131.647.525-55 nasc 07/06/1974 tel +55 34 993725374 [CPF_7]",
+        )
+
+    repo = RepositorioFake()
+    llm = LLMRoteirizado(roteador=ROTEADOR, agendamento=roteiro)
+    r = await novo_servico(repo, cliente_legado, llm).responder("c-mot", "quero marcar consulta")
+    assert r.handoff is not None
+    for proibido in ("131.647.525-55", "07/06/1974", "993725374", "[CPF_7]"):
+        assert proibido not in r.handoff.motivo and proibido not in r.handoff.resumo
+    assert "[CPF_1]" in r.handoff.motivo and "[DATA_1]" in r.handoff.motivo
+    assert repo.eventos_do_tipo(TipoEvento.HANDOFF)[0].dados["motivo"] == r.handoff.motivo
+
+
+async def test_legado_chamadas_por_resposta_com_conversas_concorrentes():
+    """`LegadoClient.medir()` (contextvars): cada resposta conta só as próprias chamadas."""
+    import asyncio
+
+    app = criar_app(Config(0.01, 0.02, 0, 0), carregar_estado())
+    legado = LegadoClient(
+        http=httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://l"),
+        backoff_base=0.0,
+    )
+    repo = RepositorioFake()
+    svc = novo_servico(
+        repo, legado, LLMRoteirizado(roteador=ROTEADOR, agendamento=roteiro_agendamento)
+    )
+    for c in ("a", "b", "c"):
+        await svc.responder(c, "Quero marcar uma consulta")
+    await asyncio.gather(
+        *[svc.responder(c, f"carteirinha VS-410727955 nasci em {NASCIMENTO}") for c in "abc"]
+    )
+    enviadas = repo.eventos_do_tipo(TipoEvento.RESPOSTA_ENVIADA)
+    assert sum(e.dados["legado_chamadas"] for e in enviadas) == legado.stats["chamadas"]
+    assert all(e.dados["legado_chamadas"] == 2 for e in enviadas[3:])
+    await legado.aclose()

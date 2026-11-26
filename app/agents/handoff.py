@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 
+from app import relogio
 from app.contracts import Mensagem, Papel, TicketHumano
 from app.tools.deps import EstadoConversa
 
@@ -73,4 +74,5 @@ def criar_ticket(
         motivo=motivo,
         prioridade=prioridade,
         resumo=resumo,
+        criado_em=relogio.agora(),
     )

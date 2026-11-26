@@ -40,3 +40,7 @@ CREATE INDEX IF NOT EXISTS rag_chunks_hnsw_hash_v2_384
 CREATE INDEX IF NOT EXISTS rag_chunks_hnsw_voyage_4_lite_1024
     ON rag_chunks USING hnsw ((embedding::vector(1024)) vector_cosine_ops)
     WHERE embedder = 'voyage-4-lite-1024';
+
+-- Supabase (adicionado pelo INFRA): RLS ligado e SEM policies, como em todas as tabelas.
+-- Bloqueia a Data API (anon key pública); o backend conecta como dono e ignora RLS.
+ALTER TABLE rag_chunks ENABLE ROW LEVEL SECURITY;

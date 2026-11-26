@@ -138,3 +138,120 @@ def test_saida_bloqueia_diagnostico_e_prescricao(texto):
 )
 def test_saida_nao_bloqueia_texto_administrativo(texto):
     assert verificar_saida(texto, CofrePII()).ok
+
+
+# ---------------------------------------------------------------- PII: regressões da revisão
+@pytest.mark.parametrize(
+    ("texto", "token", "valor"),
+    [
+        ("carteirinha 410727955", "[CART_1]", "VS-410727955"),
+        ("minha cart: 410727955", "[CART_1]", "VS-410727955"),
+        ("carteira nº 410727955", "[CART_1]", "VS-410727955"),
+        ("número do plano é 410727955", "[CART_1]", "VS-410727955"),
+        ("VS–410727955", "[CART_1]", "VS-410727955"),  # travessão
+        ("VS — 410727955", "[CART_1]", "VS-410727955"),
+        ("VS‑410727955", "[CART_1]", "VS-410727955"),  # hífen não separável
+        ("cpf 131 647 525 55", "[CPF_1]", "131.647.525-55"),
+        ("cpf 131647525-55", "[CPF_1]", "131.647.525-55"),
+        ("cpf 131.647.525–55", "[CPF_1]", "131.647.525-55"),
+        ("cpf 131.647.525-55", "[CPF_1]", "131.647.525-55"),
+        ("tel +55 34 993725374", "[TEL_1]", "5534993725374"),
+        ("tel +5534993725374", "[TEL_1]", "5534993725374"),
+        ("tel (34)  99372-5374", "[TEL_1]", "34993725374"),  # espaços múltiplos
+        ("nasci em 07/06/1974", "[DATA_1]", "07/06/1974"),
+        ("nasci em 07-06-1974", "[DATA_1]", "07/06/1974"),
+        ("nasci em 7.6.1974", "[DATA_1]", "07/06/1974"),
+        ("nasci em 07–06–1974", "[DATA_1]", "07/06/1974"),
+    ],
+)
+def test_pii_formatos_variados(texto, token, valor):
+    cofre = CofrePII()
+    m = cofre.mascarar(texto)
+    assert token in m, m
+    assert cofre.valor(token) == valor
+    assert not any(c.isdigit() for c in m.replace(token, "")), m
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "dia 2026 1430",
+        "pode ser dia 12/12/2099 às 14:30?",  # data futura = data de consulta, fica legível
+        "protocolo 123456789",  # 9 dígitos sem a palavra carteirinha
+        "quero 2 consultas, 1 de cardio",
+        "das 14h às 16h30 do dia 03/12",
+    ],
+)
+def test_pii_sem_falso_positivo(texto):
+    assert CofrePII().mascarar(texto) == texto
+
+
+def test_data_mascarada_volta_no_cofre_e_na_ida_e_volta():
+    cofre = CofrePII()
+    m = cofre.mascarar("nasci em 07/06/1974")
+    restaurado = CofrePII.de_dict(cofre.para_dict())
+    assert restaurado.desmascarar(m) == "nasci em 07/06/1974"
+    assert restaurado.mascarar("07-06-1974") == "[DATA_1]"
+    assert encontrar_tokens("[DATA_1] e [CART_2]") == ["[DATA_1]", "[CART_2]"]
+
+
+def test_saida_nao_trata_data_como_pii_crua():
+    r = verificar_saida("Sua consulta é em 03/12/2026, e a adesão foi em 01/01/2020.", CofrePII())
+    assert r.ok and "01/01/2020" in r.texto
+
+
+# ---------------------------------------------------------------- roteamento determinístico
+@pytest.mark.parametrize(
+    ("texto", "aguardando", "esperado"),
+    [
+        ("sim", None, True),
+        ("Sim, pode!", None, True),
+        ("o segundo", "horario", True),
+        ("1", None, True),
+        ("não", None, True),
+        ("quero marcar uma consulta de cardiologia", None, False),
+        ("pode marcar uma consulta pra mim?", None, False),
+        ("nao, quero falar com um atendente humano", None, False),
+        ("1 coisa: quero cancelar minha consulta", None, False),
+        ("sim, mas quero cancelar outra consulta", "confirmacao", False),
+        ("Minha carteirinha é [CART_1], nasci em [DATA_1]", "identidade", True),
+        ("[CART_1] [DATA_1]", "identidade", True),
+        ("[CART_1], e quero saber de reembolso", "identidade", False),
+        ("[CART_1] [DATA_1]", None, False),  # não estava esperando identidade
+        ("pode ser dia 03/12 às 14h", "horario", True),
+        ("quinta de manhã", "horario", True),
+        ("03/12 às 14h, e o plano cobre exame?", "horario", False),
+    ],
+)
+def test_eh_continuacao(texto, aguardando, esperado):
+    from app.atendimento import eh_continuacao
+
+    assert eh_continuacao(texto, aguardando) is esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("nao, quero falar com um atendente humano", True),
+        ("Atendente, por favor", True),
+        ("me passa pra um humano", True),
+        ("prefiro falar com uma pessoa de verdade", True),
+        ("o atendimento foi ótimo", False),
+        ("quero marcar uma consulta", False),
+    ],
+)
+def test_pedido_de_humano(texto, esperado):
+    from app.atendimento import eh_pedido_de_humano
+
+    assert eh_pedido_de_humano(texto) is esperado
+
+
+def test_motivo_seguro_mascara_e_filtra():
+    from app.tools.comum import motivo_seguro
+
+    cofre = CofrePII()
+    m = motivo_seguro("CPF 131.647.525-55 nasceu 07/06/1974 [TEL_9]", cofre)
+    assert "131" not in m and "1974" not in m and "[TEL_9]" not in m
+    assert "[CPF_1]" in m and "[DATA_1]" in m
+    assert motivo_seguro("acho que você tem uma sinusite", cofre) == "pedido do especialista"
+    assert motivo_seguro("", cofre) == "pedido do especialista"

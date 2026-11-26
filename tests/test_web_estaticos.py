@@ -15,7 +15,43 @@ def test_vercel_json():
     func = cfg["functions"]["app/main.py"]
     assert 10 <= func["maxDuration"] <= 300  # Hobby: máximo 300 s
     assert "data/" not in func.get("excludeFiles", "")  # o legado e o RAG leem data/
+    for padrao in ("data/**", "db/**", "evals/results/*.json"):
+        assert padrao in func["includeFiles"]
+    for padrao in ("tests/**", "evals/results/tmp/**"):
+        assert padrao in func["excludeFiles"]
     assert cfg["regions"] == ["gru1"]
+
+
+def test_cron_de_retencao_diario():
+    # Hobby: no máximo 1x por dia (expressão mais frequente falha no deploy); horário em UTC.
+    cfg = json.loads((RAIZ / "vercel.json").read_text(encoding="utf-8"))
+    (cron,) = cfg["crons"]
+    assert cron["path"] == "/api/cron/retencao"
+    minuto, hora, dia, mes, semana = cron["schedule"].split()
+    assert minuto.isdigit() and hora.isdigit() and (dia, mes, semana) == ("*", "*", "*")
+
+
+def test_links_externos_num_unico_ponto():
+    for pagina in ("index.html", "painel.html"):
+        html = (PUBLIC / pagina).read_text(encoding="utf-8")
+        assert "SEU-USUARIO" not in html
+        assert "<!-- TROCAR: link do GitHub" in html
+        assert 'data-link="repo"' in html and "/assets/links.js" in html
+        assert 'href="/legado' not in html  # legado não é público
+    assert "HEALTHATEND_LINKS" in (PUBLIC / "assets" / "links.js").read_text(encoding="utf-8")
+
+
+def test_chat_js_nao_mostra_motivo_interno():
+    js = (PUBLIC / "assets" / "chat.js").read_text(encoding="utf-8")
+    assert "d.handoff.motivo" not in js and "item.motivo" not in js
+    assert "https?:" not in js  # links externos no markdown viram texto puro
+
+
+def test_kpi_sem_transferencia_com_definicao():
+    html = (PUBLIC / "painel.html").read_text(encoding="utf-8")
+    assert "Resolvidas sem humano" not in html
+    assert "Conversas sem transferência para humano" in html
+    assert "Não é taxa de resolução" in html
 
 
 def test_referencias_locais_existem():

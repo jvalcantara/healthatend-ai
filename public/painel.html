@@ -25,7 +25,9 @@
         <a href="#metricas" class="opc">Métricas</a>
         <a href="#score" class="opc">Agent Score</a>
         <a href="#arquitetura" class="opc">Arquitetura</a>
-        <a href="https://github.com/SEU-USUARIO/atende-saude" rel="noopener">GitHub</a>
+        <!-- TROCAR: link do GitHub (e do vídeo) em /assets/links.js, único ponto de configuração -->
+        <a data-link="repo" href="#" rel="noopener" hidden>GitHub</a>
+        <a data-link="video" href="#" rel="noopener" hidden>Vídeo da demo</a>
         <a href="/#chat">Testar a Serena</a>
       </nav>
     </div>
@@ -50,7 +52,7 @@
       <section id="metricas" aria-labelledby="t-metricas">
         <h2 id="t-metricas" class="sr-only">Métricas ao vivo</h2>
         <div class="kpis">
-          <div class="kpi destaque"><span class="rot">Resolvidas sem humano</span><span class="val" data-m="resolvidas_sem_humano_pct" data-fmt="pct">–</span><span class="sub">das conversas, sem passagem para atendente</span></div>
+          <div class="kpi destaque" title="Percentual de conversas em que não houve passagem para atendente humano. Não mede se o problema do paciente foi resolvido: uma conversa abandonada também conta. A qualidade da resolução é medida no Agent Score."><span class="rot">Conversas sem transferência para humano</span><span class="val" data-m="resolvidas_sem_humano_pct" data-fmt="pct">–</span><span class="sub">sem passagem para atendente; não indica resolução (ver "Como foi medido")</span></div>
           <div class="kpi"><span class="rot">Conversas</span><span class="val" data-m="conversas">–</span><span class="sub"><span data-m="mensagens">–</span> mensagens</span></div>
           <div class="kpi"><span class="rot">Agendamentos feitos</span><span class="val" data-m="agendamentos">–</span><span class="sub">direto no sistema legado</span></div>
           <div class="kpi"><span class="rot">Passagens para humano</span><span class="val" data-m="handoffs">–</span><span class="sub">com resumo e prioridade</span></div>
@@ -137,7 +139,7 @@
           <h2 id="t-medido">Como foi medido</h2>
           <dl>
             <div><dt>Métricas ao vivo</dt><dd>Cada etapa grava um evento tipado no Postgres (intenção, tool, handoff, erro do legado). O painel agrega esses eventos em <code>/api/metricas</code>.</dd></div>
-            <div><dt>Resolvida sem humano</dt><dd>Conversa que terminou sem evento de passagem para atendente.</dd></div>
+            <div><dt>Conversas sem transferência para humano</dt><dd>Conversas sem nenhum evento de passagem para atendente, divididas pelo total de conversas. <strong>Não é taxa de resolução</strong>: uma conversa abandonada ou mal respondida também entra aqui. Se o paciente saiu atendido é o que o Agent Score mede (resolução avaliada no dataset, com juiz).</dd></div>
             <div><dt>Agent Score</dt><dd>Dataset fixo de conversas com resultado esperado, avaliado com pydantic-evals: acerto de intenção, tool correta, fidelidade ao manual (LLM como juiz) e segurança.</dd></div>
             <div><dt>Privacidade</dt><dd>Nenhuma métrica guarda dado pessoal: o texto é mascarado antes de ir ao modelo e ao banco.</dd></div>
           </dl>
@@ -147,6 +149,7 @@
       <p class="p-rodape">Projeto de portfólio: empresa e dados fictícios. <a href="/">Voltar ao site</a></p>
     </div>
   </main>
+  <script src="/assets/links.js" defer></script>
   <script src="/assets/painel.js" defer></script>
 </body>
 </html>

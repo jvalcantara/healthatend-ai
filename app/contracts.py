@@ -13,6 +13,8 @@ from typing import Protocol
 
 from pydantic import BaseModel, Field
 
+from app.relogio import agora
+
 
 # ============================================================ conversa
 class Papel(StrEnum):
@@ -24,7 +26,7 @@ class Mensagem(BaseModel):
     conversa_id: str
     papel: Papel
     texto: str  # SEMPRE já mascarado (sem dados pessoais) quando persistido
-    criado_em: datetime = Field(default_factory=datetime.now)
+    criado_em: datetime = Field(default_factory=agora)
 
 
 class Intencao(StrEnum):
@@ -56,7 +58,7 @@ class TicketHumano(BaseModel):
     motivo: str
     prioridade: str  # "alta" | "normal"
     resumo: str  # resumo estruturado da conversa (mascarado)
-    criado_em: datetime = Field(default_factory=datetime.now)
+    criado_em: datetime = Field(default_factory=agora)
 
 
 class Uso(BaseModel):
@@ -129,7 +131,7 @@ class Evento(BaseModel):
     conversa_id: str
     tipo: TipoEvento
     dados: dict = Field(default_factory=dict)  # nunca com dado pessoal
-    criado_em: datetime = Field(default_factory=datetime.now)
+    criado_em: datetime = Field(default_factory=agora)
 
 
 class Metricas(BaseModel):

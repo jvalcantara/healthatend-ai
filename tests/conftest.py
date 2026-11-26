@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from app.adapters.legado import LegadoClient
+from app.relogio import hoje
 from legado_mock.server import Config, carregar_estado, criar_app
 from legado_mock.store import StoreMemoria, StorePostgres
 from scripts.migrar import aplicar
@@ -118,4 +119,4 @@ async def legado_instavel(store_legado):
 
 @pytest.fixture
 def proxima_semana() -> date:
-    return date.today() + timedelta(days=1)
+    return hoje() + timedelta(days=1)

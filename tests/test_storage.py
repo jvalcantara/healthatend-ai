@@ -1,7 +1,7 @@
 """A MESMA suíte roda contra RepositorioMemoria e RepositorioPostgres (pulado sem Postgres)."""
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import asyncpg
 import pytest
@@ -15,6 +15,7 @@ from app.contracts import (
     TicketHumano,
     TipoEvento,
 )
+from app.relogio import FUSO, agora
 from app.storage import RepositorioMemoria, RepositorioPostgres, get_repositorio
 from app.storage.base import percentil
 from app.storage.cripto import decifrar
@@ -45,7 +46,7 @@ async def test_implementa_protocolo(repo):
 
 
 async def test_historico_ordem_e_limite(repo):
-    base = datetime.now() - timedelta(minutes=10)
+    base = agora() - timedelta(minutes=10)
     for i in range(5):
         await repo.salvar_mensagem(
             Mensagem(
@@ -150,9 +151,9 @@ async def test_metricas(repo):
 
 
 async def test_contar_msgs(repo):
-    agora = datetime.now()
-    antigo = agora - timedelta(days=2)
-    for visitante, quando in [("v1", antigo), ("v1", agora), ("v1", agora), ("v2", agora)]:
+    agora_ = agora()
+    antigo = agora_ - timedelta(days=2)
+    for visitante, quando in [("v1", antigo), ("v1", agora_), ("v1", agora_), ("v2", agora_)]:
         await repo.registrar_evento(
             Evento(
                 conversa_id="c",
@@ -165,10 +166,10 @@ async def test_contar_msgs(repo):
 
     assert await repo.contar_msgs() == 4
     assert await repo.contar_msgs(visitante="v1") == 3
-    assert await repo.contar_msgs(visitante="v1", desde=agora - timedelta(hours=1)) == 2
-    assert await repo.contar_msgs(desde=agora - timedelta(hours=1)) == 3
+    assert await repo.contar_msgs(visitante="v1", desde=agora_ - timedelta(hours=1)) == 2
+    assert await repo.contar_msgs(desde=agora_ - timedelta(hours=1)) == 3
     # datetime com fuso também funciona
-    assert await repo.contar_msgs(desde=(agora - timedelta(hours=1)).astimezone()) == 3
+    assert await repo.contar_msgs(desde=(agora_ - timedelta(hours=1)).replace(tzinfo=FUSO)) == 3
     assert await repo.contar_msgs(visitante="ninguem") == 0
 
 

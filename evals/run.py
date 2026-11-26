@@ -19,6 +19,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -279,6 +280,16 @@ def imprimir(resultado: dict, arquivo=None) -> None:
 
 
 # ------------------------------------------------------------------ CLI
+def saida_padrao(versao: str, subset: str, caos: bool = False, filtrado: bool = False) -> Path:
+    """Só execuções OFICIAIS (`vN`, subset `all`, sem caos, sem `--casos`) vão para
+    `evals/results/vN.json`, que o painel publica como versão. Todo o resto (dev, smoke,
+    tag:, caos, rótulos livres) vai para `evals/results/tmp/` (fora do glob do painel e do
+    bundle da Vercel)."""
+    oficial = bool(re.fullmatch(r"v\d+", versao)) and subset == "all" and not caos and not filtrado
+    nome = re.sub(r"[^A-Za-z0-9_.-]", "_", versao) or "dev"
+    return (DIR_RESULTADOS if oficial else DIR_RESULTADOS / "tmp") / f"{nome}.json"
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="evals.run", description=__doc__.split("\n")[0])
     p.add_argument("--versao", default="dev", help="rótulo da versão (v1, v2...)")
@@ -286,7 +297,12 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--casos", default="", help="ids separados por vírgula (filtra o subset)")
     p.add_argument("--repeticoes", type=int, default=1)
     p.add_argument("--min-score", type=float, default=0.0)
-    p.add_argument("--saida", type=Path, default=None, help="padrão: evals/results/<versao>.json")
+    p.add_argument(
+        "--saida",
+        type=Path,
+        default=None,
+        help="padrão: evals/results/vN.json (oficial) ou evals/results/tmp/<versao>.json",
+    )
     p.add_argument("--caos", action="store_true", help="legado com latência e falhas")
     p.add_argument("--sem-juiz", action="store_true", help="desliga o LLM-as-judge")
     p.add_argument("--bloquear-gate", action="store_true", help="exit 1 se o gate acionar")
@@ -342,7 +358,7 @@ def main(argv: list[str] | None = None, fabrica: FabricaAmbiente | None = None) 
             },
         )
     )
-    saida = args.saida or DIR_RESULTADOS / f"{args.versao}.json"
+    saida = args.saida or saida_padrao(args.versao, args.subset, args.caos, bool(args.casos))
     saida.parent.mkdir(parents=True, exist_ok=True)
     saida.write_text(json.dumps(resultado, ensure_ascii=False, indent=2), encoding="utf-8")
     imprimir(resultado)

@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import time
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.contracts import Evento, Mensagem, Metricas, TicketHumano, TipoEvento
-from app.storage.base import TTL_COFRE_S, com_fuso, numero, percentil
+from app.relogio import agora as agora_sp
+from app.storage.base import DIAS_RETENCAO, TTL_COFRE_S, com_fuso, numero, percentil
 
 
 class RepositorioMemoria:
@@ -57,6 +58,24 @@ class RepositorioMemoria:
                     del self._cofre[conversa][token]
                     n += 1
         return n
+
+    async def aplicar_retencao(self, dias_mensagens: int = DIAS_RETENCAO) -> dict[str, int]:
+        """Mesma semântica da função SQL `aplicar_retencao` (cofre vencido + msgs/tickets)."""
+        corte = com_fuso(agora_sp() - timedelta(days=dias_mensagens))
+        n_cofre = await self.limpar_cofre_expirado()
+        n_msgs = 0
+        for conversa in list(self.mensagens):
+            antes = len(self.mensagens[conversa])
+            self.mensagens[conversa] = [
+                m for m in self.mensagens[conversa] if com_fuso(m.criado_em) >= corte
+            ]
+            n_msgs += antes - len(self.mensagens[conversa])
+            if not self.mensagens[conversa]:
+                del self.mensagens[conversa]
+        velhos = [i for i, t in self.tickets.items() if com_fuso(t.criado_em) < corte]
+        for i in velhos:
+            del self.tickets[i]
+        return {"cofre": n_cofre, "mensagens": n_msgs, "tickets": len(velhos)}
 
     # ---------------------------------------------------------------- métricas
     async def metricas(self) -> Metricas:

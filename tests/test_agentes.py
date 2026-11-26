@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
 
+from app import relogio as relogio_sp
 from app.agents import prompts
 from app.agents.custos import custo_usd, nome_modelo
 from app.agents.especialistas import criar_agente_agendamento, criar_agente_cobertura
@@ -85,6 +86,8 @@ def test_protocolo_idempotente_deterministico():
     p1 = protocolo_idempotente("c1", "VS-1", "M002", dt)
     assert p1 == protocolo_idempotente("c1", "VS-1", "M002", dt)
     assert p1 != protocolo_idempotente("c2", "VS-1", "M002", dt)
+    # depois de um cancelamento (ciclo novo), o mesmo horário gera protocolo novo
+    assert p1 != protocolo_idempotente("c1", "VS-1", "M002", dt, ciclo=1)
 
 
 def test_resolver_especialidade_e_unidade():
@@ -179,7 +182,7 @@ def _servico(llm, legado=None, repo=None, agora=None):
         modelo_roteador=modelo,
         modelo_especialista=modelo,
         regras="1. Regra de teste.",
-        relogio=(lambda: agora) if agora else datetime.now,
+        relogio=(lambda: agora) if agora else relogio_sp.agora,
     )
 
 

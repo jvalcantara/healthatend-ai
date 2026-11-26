@@ -11,7 +11,7 @@ from app.contracts import Classificacao, Intencao, RespostaAtendimento, TicketHu
 from evals.ambiente import Ambiente, criar_legado_memoria, executar_caso, preparar
 from evals.avaliadores import normalizar
 from evals.esquema import carregar_dataset
-from evals.run import SCHEMA, avaliar, main
+from evals.run import DIR_RESULTADOS, SCHEMA, avaliar, main, saida_padrao
 
 
 def _r(cid, texto, intencao=None, agente="cobertura", tools=(), fontes=(), handoff=None, llm=True):
@@ -232,6 +232,31 @@ def test_cli_salva_json_estavel_e_exit_code(tmp_path, monkeypatch):
     assert main([*args, "--bloquear-gate"], fabrica=ruim) == 1
 
 
+@pytest.mark.parametrize(
+    "versao,subset,caos,filtrado,oficial",
+    [
+        ("v1", "all", False, False, True),
+        ("v12", "all", False, False, True),
+        ("v1", "smoke", False, False, False),
+        ("v1", "tag:legado", False, False, False),
+        ("v1", "all", True, False, False),
+        ("v1", "all", False, True, False),
+        ("v1-caos", "all", False, False, False),
+        ("dev", "all", False, False, False),
+        ("pr-7", "smoke", False, False, False),
+    ],
+)
+def test_saida_padrao_so_versoes_oficiais_no_painel(versao, subset, caos, filtrado, oficial):
+    p = saida_padrao(versao, subset, caos, filtrado)
+    assert p.name == f"{versao}.json"
+    assert p.parent == (DIR_RESULTADOS if oficial else DIR_RESULTADOS / "tmp")
+
+
+def test_saida_padrao_saneia_nome():
+    assert saida_padrao("../x", "smoke").parent == DIR_RESULTADOS / "tmp"
+    assert "/" not in saida_padrao("../x", "smoke").name
+
+
 def test_cli_sem_chave_e_sem_fabrica_retorna_2(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     from app.config import get_settings
@@ -246,7 +271,12 @@ def test_painel_le_o_json_do_runner(tmp_path):
     import asyncio
 
     res = asyncio.run(
-        avaliar(carregar_dataset().subset("smoke"), fabrica_de(ServicoFake()), versao="v9")
+        avaliar(
+            carregar_dataset().subset("smoke"),
+            fabrica_de(ServicoFake()),
+            versao="v9",
+            subset="all",  # o painel só publica execuções oficiais (subset all, sem caos)
+        )
     )
     (tmp_path / "v9.json").write_text(json.dumps(res), encoding="utf-8")
     lido = agent_score.carregar_agent_score(tmp_path)

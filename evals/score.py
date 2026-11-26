@@ -11,7 +11,7 @@ PESOS (somam 1.0) e porquê:
 | handoff         | 10%  | handoff (decisão + prioridade)                             |
 | eficiencia      |  5%  | latencia, custo                                            |
 
-- Resolução pesa mais porque é o que o paciente sente e o que a KHAL vende (atendimento
+- Resolução pesa mais porque é o que o paciente sente e o que um produto de CX vende (atendimento
   resolvido sem humano). `sem_erro` MULTIPLICA a resolução do caso: conversa que quebrou
   não resolveu nada, por melhor que fosse o texto parcial.
 - Fundamentação vem em seguida: em saúde, resposta fluente com carência errada é pior que

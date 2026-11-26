@@ -200,19 +200,18 @@ class RetrieverPgvector:
         self._pool = None
 
     async def _conexao(self):
+        # Pool COMPARTILHADO do processo (INFRA, app/storage/pool.py): o mesmo do repositório
+        # e do legado. Pequeno, preguiçoso, statement_cache_size=0 (pooler do Supabase em
+        # transaction mode) e recriado se o event loop mudar.
         if self._pool is None:
-            import asyncpg
+            from app.storage.pool import pool_compartilhado
 
-            # statement_cache_size=0: compatível com o pooler do Supabase (pgbouncer em modo
-            # transação não suporta prepared statements nomeados).
-            self._pool = await asyncpg.create_pool(
-                self.database_url, min_size=0, max_size=4, statement_cache_size=0
-            )
-        return self._pool
+            self._pool = pool_compartilhado(self.database_url)
+        return await self._pool.obter()
 
     async def fechar(self) -> None:
         if self._pool is not None:
-            await self._pool.close()
+            await self._pool.fechar()
             self._pool = None
 
     async def buscar(self, consulta: str, k: int = 4, modo: Modo | None = None) -> list[Trecho]:

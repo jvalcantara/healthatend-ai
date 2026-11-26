@@ -13,7 +13,7 @@ from app.models import Especialidade, Situacao
 from app.tools import rede
 from app.tools._legado import FalhaLegado, chamar_legado
 from app.tools.comum import MSG_SEM_IDENTIDADE, carteirinha_real
-from app.tools.deps import DepsAtendimento, HorarioProposto
+from app.tools.deps import DepsAtendimento, EstadoConversa, HorarioProposto
 
 MAX_HORARIOS = 6
 
@@ -26,13 +26,17 @@ class HorarioOfertado(BaseModel):
     data_hora: datetime
 
 
-def protocolo_idempotente(conversa_id: str, carteirinha: str, cod_medico: str, dt: datetime) -> str:
-    """Mesma conversa + mesmo paciente + mesmo horário = mesmo protocolo.
+def protocolo_idempotente(
+    conversa_id: str, carteirinha: str, cod_medico: str, dt: datetime, ciclo: int = 0
+) -> str:
+    """Mesma conversa + mesmo paciente + mesmo horário + mesmo ciclo = mesmo protocolo.
 
     Se o paciente repetir "sim", ou se a resposta do legado se perder depois de gravar,
-    a nova chamada devolve o MESMO agendamento em vez de criar outro.
+    a nova chamada devolve o MESMO agendamento em vez de criar outro. `ciclo` muda quando uma
+    consulta desta conversa é cancelada: reagendar o mesmo horário depois disso é um pedido
+    NOVO e precisa de protocolo novo (senão o legado devolveria o agendamento cancelado).
     """
-    base = f"{conversa_id}|{carteirinha}|{cod_medico}|{dt:%Y%m%d%H%M}"
+    base = f"{conversa_id}|{carteirinha}|{cod_medico}|{dt:%Y%m%d%H%M}|{ciclo}"
     return "HA" + hashlib.sha256(base.encode()).hexdigest()[:30]
 
 
@@ -179,7 +183,9 @@ async def agendar(ctx: RunContext[DepsAtendimento]) -> str:
             "O paciente ainda não confirmou. Apresente o resumo e aguarde a resposta dele "
             "antes de agendar."
         )
-    protocolo = protocolo_idempotente(deps.conversa_id, real, hp.cod_medico, hp.data_hora)
+    protocolo = protocolo_idempotente(
+        deps.conversa_id, real, hp.cod_medico, hp.data_hora, estado.ciclo_agendamento
+    )
     try:
         ag = await chamar_legado(
             deps,
@@ -276,9 +282,24 @@ async def cancelar(
         return f.mensagem
     estado.cancelamento_pendente = None
     estado.cancelamento_pendente_turno = None
+    _esquecer_agendamento(estado, numero)
     deps.eventos.emitir(TipoEvento.AGENDAMENTO_CANCELADO, ocorrencia=canc.gerou_ocorrencia)
     extra = " Gerou ocorrência no cadastro." if canc.gerou_ocorrencia else " Sem ocorrência."
     return f"Consulta {numero} cancelada.{extra}"
+
+
+def _esquecer_agendamento(estado: EstadoConversa, numero: str) -> None:
+    """Depois de cancelar: o estado não pode continuar dizendo "JÁ AGENDADO"."""
+    hp = estado.horario_proposto
+    desta_conversa = numero in estado.agendamentos_criados or (
+        hp is not None and hp.numero_agendamento == numero
+    )
+    if hp is not None and hp.numero_agendamento == numero:
+        estado.horario_proposto = None
+    if numero in estado.agendamentos_criados:
+        estado.agendamentos_criados.remove(numero)
+    if desta_conversa:
+        estado.ciclo_agendamento += 1
 
 
 TOOLS_AGENDAMENTO = [

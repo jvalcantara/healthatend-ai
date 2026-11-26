@@ -2,12 +2,16 @@
 
 Implementa o Protocol `app.contracts.Repositorio` inteiro sobre o schema `db/001_core.sql`.
 
-Conexões: `PoolPreguicoso` (ver `app/storage/pool.py`): pool pequeno criado na primeira
-query, `statement_cache_size=0` (compatível com o pooler do Supabase em transaction mode,
-porta 6543). Use no DATABASE_URL a connection string do *pooler* do Supabase.
+Conexões: `pool_compartilhado` (ver `app/storage/pool.py`): UM pool pequeno por DSN no
+processo (o mesmo do legado e do RAG), criado na primeira query, `statement_cache_size=0`
+(compatível com o pooler do Supabase em transaction mode, porta 6543). Use no DATABASE_URL
+a connection string do *pooler* do Supabase.
 
-Datas: colunas TIMESTAMPTZ. Datetimes ingênuos dos contratos (`datetime.now()`) são
-tratados como hora local; na leitura voltam com fuso (UTC do servidor).
+Datas: colunas TIMESTAMPTZ. Datetimes ingênuos dos contratos são tratados como hora de
+São Paulo (`app/relogio.py`); na leitura voltam com fuso.
+
+Retenção (LGPD): `aplicar_retencao()` chama a função SQL de mesmo nome (`db/001_core.sql`):
+cofre vencido + mensagens/tickets mais velhos que N dias. Agendada pelo cron da Vercel.
 """
 
 from __future__ import annotations
@@ -16,9 +20,9 @@ import json
 from datetime import datetime
 
 from app.contracts import Evento, Mensagem, Metricas, Papel, TicketHumano, TipoEvento
-from app.storage.base import TTL_COFRE_S, com_fuso
+from app.storage.base import DIAS_RETENCAO, TTL_COFRE_S, com_fuso
 from app.storage.cripto import cifrar, decifrar
-from app.storage.pool import PoolPreguicoso
+from app.storage.pool import MAX_CONEXOES_PADRAO, pool_compartilhado
 
 _SQL_METRICAS = """
 WITH conv AS (
@@ -67,7 +71,7 @@ class RepositorioPostgres:
         dsn: str | None = None,
         *,
         schema: str | None = None,
-        max_conexoes: int = 3,
+        max_conexoes: int = MAX_CONEXOES_PADRAO,
         ttl_cofre_s: float = TTL_COFRE_S,
     ):
         if dsn is None:
@@ -75,7 +79,7 @@ class RepositorioPostgres:
 
             dsn = get_settings().database_url
         self.ttl_cofre_s = ttl_cofre_s
-        self._pool = PoolPreguicoso(dsn, max_size=max_conexoes, schema=schema)
+        self._pool = pool_compartilhado(dsn, schema=schema, max_size=max_conexoes)
 
     async def fechar(self) -> None:
         await self._pool.fechar()
@@ -163,6 +167,16 @@ class RepositorioPostgres:
     async def limpar_cofre_expirado(self) -> int:
         pool = await self._pool.obter()
         return await pool.fetchval("SELECT limpar_cofre_expirado()")
+
+    async def aplicar_retencao(self, dias_mensagens: int = DIAS_RETENCAO) -> dict[str, int]:
+        """Apaga cofre vencido e mensagens/tickets com mais de `dias_mensagens` dias.
+
+        Devolve `{"cofre": n, "mensagens": n, "tickets": n}`. Eventos ficam (não têm PII:
+        são a base do painel de métricas).
+        """
+        pool = await self._pool.obter()
+        r = await pool.fetchrow("SELECT * FROM aplicar_retencao($1)", int(dias_mensagens))
+        return {"cofre": r["cofre"], "mensagens": r["mensagens"], "tickets": r["tickets"]}
 
     # ---------------------------------------------------------------- métricas
     async def metricas(self) -> Metricas:

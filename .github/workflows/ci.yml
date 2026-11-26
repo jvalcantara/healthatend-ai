@@ -8,10 +8,30 @@ on:
 jobs:
   qualidade:
     runs-on: ubuntu-latest
+    # Postgres com pgvector para os testes de banco, concorrência do legado e RAG
+    # (sem ele esses testes seriam pulados).
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: atende
+          POSTGRES_PASSWORD: atende
+          POSTGRES_DB: atende
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U atende" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync
+      - run: uv sync --locked
+      - name: Bancos de teste
+        env:
+          PGPASSWORD: atende
+        run: |
+          for db in atende_infra atende_ctx atende_atend atende_web atende_evals; do
+            psql -h localhost -U atende -d atende -c "CREATE DATABASE $db;"
+            psql -h localhost -U atende -d $db -c "CREATE EXTENSION IF NOT EXISTS vector;"
+          done
       - name: Lint
         run: |
           uv run ruff check .
@@ -23,14 +43,15 @@ jobs:
   # Requer o secret ANTHROPIC_API_KEY no repositório (Settings → Secrets → Actions).
   evals:
     needs: qualidade
-    if: github.event_name == 'pull_request'
+    # PRs de forks não recebem secrets: pula em vez de falhar.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync
+      - run: uv sync --locked
       - name: Evals smoke
         run: uv run python -m evals.run --versao pr-${{ github.event.number }} --subset smoke --min-score 80 --bloquear-gate --saida evals/results/tmp/ci.json
       - uses: actions/upload-artifact@v4

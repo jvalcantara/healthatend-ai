@@ -6,14 +6,27 @@ Responsabilidades:
 - resiliência: timeout, retry com backoff exponencial + jitter
 - idempotência em escrita: toda marcação leva um protocolo do cliente, então repetir a
   chamada depois de uma falha nunca cria agendamento duplicado
+- 4xx (401/403/404/422) não é retentado: é erro de configuração/contrato e vira
+  `LegadoIndisponivel` na hora (contado em `falhas_definitivas`)
+- métricas: `stats` (acumulado do client, global) e `medir()` (só a tarefa atual)
+
+Medição por resposta (conversas concorrentes no mesmo client):
+
+    with cliente.medir() as m:
+        ...  # chamadas ao legado feitas por ESTA tarefa (e subtarefas criadas aqui dentro)
+    m.chamadas, m.retries, m.falhas_definitivas
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import random
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from xml.etree.ElementTree import Element
 
@@ -78,6 +91,38 @@ ERROS_POR_CODIGO: dict[str, type[ErroLegado]] = {
 }
 
 
+HEADER_TOKEN = "X-Legado-Token"
+
+
+@dataclass
+class MedicaoLegado:
+    """Contadores de UMA medição (`LegadoClient.medir()`)."""
+
+    chamadas: int = 0
+    retries: int = 0
+    falhas_definitivas: int = 0
+
+    def como_dict(self) -> dict[str, int]:
+        return asdict(self)
+
+
+_Medicoes = contextvars.ContextVar[tuple[MedicaoLegado, ...]]
+
+
+def _mensagem_4xx(status: int, metodo: str, caminho: str) -> str:
+    if status in (401, 403):
+        return (
+            f"{metodo} {caminho}: HTTP {status} (erro de configuração: LEGADO_TOKEN ausente ou "
+            "diferente entre API e legado)"
+        )
+    if status == 404:
+        return (
+            f"{metodo} {caminho}: HTTP 404 (erro de configuração: LEGADO_URL aponta para um "
+            "endereço sem o legado)"
+        )
+    return f"{metodo} {caminho}: HTTP {status} (requisição recusada pelo legado)"
+
+
 # ---------------------------------------------------------------- cliente
 class LegadoClient:
     def __init__(
@@ -88,37 +133,74 @@ class LegadoClient:
         tentativas: int = 3,
         backoff_base: float = 0.3,
         http: httpx.AsyncClient | None = None,
+        token: str | None = None,
     ):
         self.tentativas = tentativas
         self.backoff_base = backoff_base
+        self.timeout = timeout
         self._http = http or httpx.AsyncClient(base_url=base_url, timeout=timeout)
-        # métricas simples para o /metrics e para o README
+        self._headers = {HEADER_TOKEN: token} if token else {}
+        # métricas acumuladas do client (globais: somam todas as conversas do processo)
         self.stats = {"chamadas": 0, "retries": 0, "falhas_definitivas": 0}
+        # medições ativas NA TAREFA ATUAL (contextvars: cada task asyncio tem a sua cópia)
+        self._medicoes: _Medicoes = contextvars.ContextVar(
+            f"legado_medicoes_{id(self)}", default=()
+        )
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    @contextmanager
+    def medir(self) -> Iterator[MedicaoLegado]:
+        """Conta só as chamadas feitas dentro do bloco, na tarefa atual (aninhável)."""
+        m = MedicaoLegado()
+        marca = self._medicoes.set((*self._medicoes.get(), m))
+        try:
+            yield m
+        finally:
+            self._medicoes.reset(marca)
+
+    def _contar(self, campo: str) -> None:
+        self.stats[campo] += 1
+        for m in self._medicoes.get():
+            setattr(m, campo, getattr(m, campo) + 1)
+
     # ---------------------------------------------------------- infraestrutura
     async def _chamar(self, metodo: str, caminho: str, **kwargs) -> Element:
-        self.stats["chamadas"] += 1
+        self._contar("chamadas")
+        if self._headers:
+            kwargs["headers"] = {**self._headers, **kwargs.get("headers", {})}
         ultimo_erro: Exception | None = None
         for tentativa in range(1, self.tentativas + 1):
             try:
-                resp = await self._http.request(metodo, caminho, **kwargs)
+                # timeout também no asyncio: o ASGITransport (legado no mesmo processo)
+                # ignora os timeouts do httpx
+                async with asyncio.timeout(self.timeout):
+                    resp = await self._http.request(metodo, caminho, **kwargs)
                 if resp.status_code >= 500:
                     raise _FalhaTransitoria(f"HTTP {resp.status_code}")
-                resp.raise_for_status()
+                if resp.status_code >= 400:
+                    # configuração/contrato: tentar de novo não resolve
+                    self._contar("falhas_definitivas")
+                    msg = _mensagem_4xx(resp.status_code, metodo, caminho)
+                    log.error("legado recusou a requisição: %s", msg)
+                    raise LegadoIndisponivel(msg)
                 try:
                     raiz = SafeET.fromstring(resp.content)  # respeita o encoding declarado
                 except SafeET.ParseError as e:
                     raise _FalhaTransitoria(f"XML inválido: {e}") from e
                 self._checar_retorno(raiz)
                 return raiz
-            except (httpx.TimeoutException, httpx.TransportError, _FalhaTransitoria) as e:
+            except (
+                TimeoutError,
+                httpx.TimeoutException,
+                httpx.TransportError,
+                _FalhaTransitoria,
+            ) as e:
                 ultimo_erro = e
                 if tentativa == self.tentativas:
                     break
-                self.stats["retries"] += 1
+                self._contar("retries")
                 espera = self.backoff_base * 2 ** (tentativa - 1) * random.uniform(0.8, 1.2)
                 log.warning(
                     "legado falhou (%s %s, tentativa %d/%d): %s; nova tentativa em %.2fs",
@@ -130,7 +212,7 @@ class LegadoClient:
                     espera,
                 )
                 await asyncio.sleep(espera)
-        self.stats["falhas_definitivas"] += 1
+        self._contar("falhas_definitivas")
         raise LegadoIndisponivel(f"{metodo} {caminho}: {ultimo_erro}") from ultimo_erro
 
     @staticmethod

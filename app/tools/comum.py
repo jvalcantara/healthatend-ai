@@ -6,7 +6,8 @@ from datetime import date, datetime
 
 from pydantic_ai import RunContext
 
-from app.guardrails.pii import encontrar_tokens
+from app.guardrails.pii import CofrePII, encontrar_tokens
+from app.guardrails.saida import verificar_saida
 from app.models import Situacao
 from app.tools._legado import FalhaLegado, chamar_legado
 from app.tools.deps import DepsAtendimento
@@ -44,7 +45,8 @@ async def consultar_beneficiario(
 
     Args:
         carteirinha: o TOKEN da carteirinha como aparece na conversa, ex.: "[CART_1]".
-        data_nascimento: data de nascimento informada pelo paciente (DD/MM/AAAA ou AAAA-MM-DD).
+        data_nascimento: o TOKEN da data de nascimento como aparece na conversa, ex.:
+            "[DATA_1]" (ou a data em DD/MM/AAAA, se o paciente escreveu sem o ano completo).
     """
     deps = ctx.deps
     deps.registrar_tool("consultar_beneficiario")
@@ -60,7 +62,10 @@ async def consultar_beneficiario(
     real = deps.cofre.valor(token)
     if not real or not token.startswith("[CART_"):
         return "Use o token da carteirinha que aparece na conversa (ex.: [CART_1])."
-    nascimento = _parse_data(data_nascimento)
+    # a data de nascimento chega ao LLM como [DATA_n]: só a tool vê o valor real
+    tokens_data = [t for t in encontrar_tokens(data_nascimento) if t.startswith("[DATA_")]
+    data_real = deps.cofre.valor(tokens_data[0]) if tokens_data else data_nascimento
+    nascimento = _parse_data(data_real or "")
     if nascimento is None:
         return "Data de nascimento em formato inválido. Peça no formato DD/MM/AAAA."
     try:
@@ -100,6 +105,19 @@ async def consultar_beneficiario(
     ).strip()
 
 
+def motivo_seguro(motivo: str, cofre: CofrePII) -> str:
+    """Texto livre do LLM vai para o ticket: passa pelo mascaramento e pelo guardrail de saída.
+
+    PII crua vira token (ou "[dado removido]"), token de outra conversa é removido e conteúdo
+    clínico (diagnóstico/prescrição) não vira "motivo".
+    """
+    texto = " ".join(cofre.mascarar(motivo or "").split())[:120]
+    verif = verificar_saida(texto, cofre)
+    if not texto or {"diagnostico", "prescricao"} & set(verif.acionados):
+        return "pedido do especialista"
+    return verif.texto
+
+
 async def transferir_para_humano(ctx: RunContext[DepsAtendimento], motivo: str) -> str:
     """Transfere a conversa para um atendente humano.
 
@@ -111,7 +129,7 @@ async def transferir_para_humano(ctx: RunContext[DepsAtendimento], motivo: str) 
         motivo: motivo curto, sem dados pessoais (ex.: "paciente pediu", "reclamação formal").
     """
     ctx.deps.registrar_tool("transferir_para_humano")
-    ctx.deps.pedido_humano = motivo[:120] or "pedido do especialista"
+    ctx.deps.pedido_humano = motivo_seguro(motivo, ctx.deps.cofre)
     return (
         "Transferência registrada. Avise o paciente que um atendente vai continuar o atendimento."
     )

@@ -40,7 +40,14 @@
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      .replace(/\[([^\]]+)\]\(([^\s)]*)\)/g, function (todo, rotulo, alvo) {
+        // Só links internos ("/..." mas não "//host") e telefones de emergência (192, 188).
+        // Qualquer outro destino (http, javascript:, //host...) fica como texto puro.
+        if (/^\/(?!\/)[A-Za-z0-9\-._~\/#?=%]*$/.test(alvo) || /^tel:(192|188)$/.test(alvo)) {
+          return '<a href="' + alvo + '">' + rotulo + "</a>";
+        }
+        return todo;
+      });
   }
   function markdown(texto) {
     var linhas = escapar(texto).split(/\r?\n/);
@@ -95,20 +102,26 @@
       }
       if (item.meta) { var m = el("span", "meta"); m.textContent = item.meta; no.appendChild(m); }
     } else if (item.tipo === "handoff") {
+      // Texto FIXO por prioridade: o motivo interno do ticket nunca chega ao navegador.
       var alta = item.prioridade === "alta";
       no = el("div", "handoff" + (alta ? " alta" : ""));
       no.setAttribute("role", "status");
       no.innerHTML =
         '<strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>' +
-        "Um atendente vai continuar daqui" +
+        (alta ? "Prioridade máxima: um atendente vai falar com você agora" : "Um atendente vai continuar daqui") +
         '<span class="prio">Prioridade ' + (alta ? "alta" : "normal") + "</span></strong>" +
-        "<p>" + escapar(item.motivo || "Sua conversa foi encaminhada com um resumo, você não precisa repetir nada.") +
+        "<p>Sua conversa foi encaminhada com um resumo, você não precisa repetir nada." +
         (item.ticket ? " <small>(protocolo " + escapar(item.ticket) + ")</small>" : "") + "</p>";
     } else if (item.tipo === "limite") {
       no = el("div", "limite");
       no.setAttribute("role", "status");
       no.innerHTML = "<strong>A demo atingiu o limite de hoje</strong>" + markdown(item.texto) +
         '<p><a href="/painel">Ver o painel técnico com as métricas</a></p>';
+      var video = (window.HEALTHATEND_LINKS || {}).video;
+      if (video && /^https:\/\//.test(video)) {
+        var pv = el("p"), av = el("a"); av.href = video; av.rel = "noopener"; av.textContent = "Ver o vídeo da demonstração";
+        pv.appendChild(av); no.appendChild(pv);
+      }
     } else {
       no = el("div", "msg sistema"); no.textContent = item.texto;
     }
@@ -197,7 +210,7 @@
         if (d.latencia_ms) meta.push((d.latencia_ms / 1000).toFixed(1).replace(".", ",") + " s");
         adicionar({ tipo: "serena", texto: d.texto, fontes: d.fontes || [], meta: meta.join(" · ") });
         if (d.handoff) {
-          adicionar({ tipo: "handoff", prioridade: d.handoff.prioridade, motivo: d.handoff.motivo, ticket: d.handoff.id });
+          adicionar({ tipo: "handoff", prioridade: d.handoff.prioridade, ticket: d.handoff.id });
         }
       })
       .catch(function () {

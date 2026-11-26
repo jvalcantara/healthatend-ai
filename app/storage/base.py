@@ -30,7 +30,10 @@ from __future__ import annotations
 import math
 from datetime import datetime
 
+from app.relogio import FUSO
+
 TTL_COFRE_S = 24 * 3600  # PII real some do cofre depois de 24 h
+DIAS_RETENCAO = 30  # mensagens e tickets (mascarados) somem depois disso (LGPD)
 
 
 def numero(v: object) -> float | None:
@@ -54,5 +57,9 @@ def percentil(valores: list[float], q: float) -> float:
 
 
 def com_fuso(dt: datetime) -> datetime:
-    """Datetime ingênuo (como `datetime.now()` dos contratos) vira hora local com fuso."""
-    return dt if dt.tzinfo is not None else dt.astimezone()
+    """Datetime ingênuo vira hora de São Paulo com fuso (convenção de `app/relogio.py`).
+
+    Antes usava o fuso do SERVIDOR (`astimezone()`), que na Vercel é UTC: `inicio_do_dia()`
+    do relógio (meia-noite em SP) virava meia-noite UTC (3 h de diferença no teto diário).
+    """
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=FUSO)

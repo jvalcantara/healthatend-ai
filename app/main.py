@@ -4,18 +4,22 @@ Rotas:
     POST /api/chat          conversa com a Serena (rate limit por visitante + teto diário)
     GET  /api/metricas      métricas ao vivo para o /painel
     GET  /api/agent-score   Agent Score por versão (lê evals/results/*.json)
-    GET  /api/health        liveness
-    /legado/...             sistema legado simulado (SISAG), montado como sub-app
+    GET  /api/health        liveness (+ legado ok/erro, sem detalhes)
+    GET  /api/cron/retencao retenção LGPD (cron diário da Vercel; Bearer CRON_SECRET)
+    /legado/...             legado simulado: SÓ com LEGADO_PUBLICO=true e fora de produção
     GET  /, /painel         páginas (na Vercel o CDN serve `public/` antes da função)
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import hmac
 import inspect
 import logging
 import os
 import uuid
-from datetime import date, datetime, time
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -24,8 +28,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import Settings
-from app.contracts import Metricas, Repositorio, ServicoAtendimento
+from app.contracts import Metricas, Papel, Repositorio, ServicoAtendimento
 from app.guardrails.emergencia import detectar_emergencia, resposta_emergencia
+from app.relogio import FUSO, inicio_do_dia
 from app.web.agent_score import carregar_agent_score
 from app.web.deps import obter_repositorio, obter_servico, obter_settings
 from app.web.schemas import AgentScore, PedidoChat, RespostaChat
@@ -68,10 +73,26 @@ SettingsDep = Annotated[Settings, Depends(obter_settings)]
 ServicoDep = Annotated[ServicoAtendimento, Depends(obter_servico)]
 RepoDep = Annotated[Repositorio, Depends(obter_repositorio)]
 
+# Mensagens de emergência são registradas com este "visitante" para que o teto diário de
+# emergência seja contável com `contar_msgs` e para que emergências não consumam o teto normal.
+VISITANTE_EMERGENCIA = "emergencia"
+
+
+def _config_int(settings: Settings, nome: str, padrao: int) -> int:
+    """Settings (se o ORQUESTRADOR adicionar o campo) > env > padrão."""
+    valor = getattr(settings, nome, None)
+    if valor is None:
+        valor = os.getenv(nome.upper(), padrao)
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return padrao
+
 
 def _inicio_do_dia() -> datetime:
-    # Naive, no mesmo relógio de `datetime.now()` usado nos contratos.
-    return datetime.combine(date.today(), time.min)
+    """Meia-noite de HOJE em São Paulo, com fuso (a Vercel roda em UTC: um datetime ingênuo
+    seria lido como meia-noite UTC = 21h de Brasília e o teto "zeraria" à noite)."""
+    return inicio_do_dia().replace(tzinfo=FUSO)
 
 
 def _texto_demo(settings: Settings) -> str:
@@ -91,6 +112,11 @@ def _texto_limite(tipo: str, settings: Settings) -> str:
             f"Você chegou ao limite de {settings.limite_msgs_por_visitante} mensagens de hoje "
             "nesta demonstração. Obrigada por testar! Volte amanhã ou veja o painel técnico "
             "em /painel."
+        )
+    if tipo == "conversa":
+        return (
+            "Esta conversa chegou ao limite de mensagens da demonstração. Clique em "
+            '"Nova conversa" para começar outra ou veja o painel técnico em /painel.'
         )
     return (
         "A demonstração atingiu o limite de mensagens de hoje (é um projeto de portfólio com "
@@ -112,6 +138,48 @@ async def _chamar_servico(
     return await servico.responder(conversa_id, texto)
 
 
+async def _msgs_da_conversa(repo: Repositorio, conversa_id: str, limite: int) -> int:
+    """Mensagens do paciente já gravadas na conversa (até `limite`, basta saber se chegou)."""
+    hist = await repo.historico(conversa_id, limite=limite * 2 + 10)
+    return sum(1 for m in hist if m.papel == Papel.USUARIO)
+
+
+async def _tipo_limite(
+    repo: Repositorio, settings: Settings, visitante: str, conversa_id: str, nova: bool
+) -> str | None:
+    desde = _inicio_do_dia()
+    total = await repo.contar_msgs(desde=desde)
+    emergencias = await repo.contar_msgs(visitante=VISITANTE_EMERGENCIA, desde=desde)
+    if total - emergencias >= settings.teto_diario_msgs:
+        return "global"
+    por_visitante = await repo.contar_msgs(visitante=visitante, desde=desde)
+    if por_visitante >= settings.limite_msgs_por_visitante:
+        return "visitante"
+    lim_conversa = _config_int(settings, "limite_msgs_por_conversa", 40)
+    if not nova and await _msgs_da_conversa(repo, conversa_id, lim_conversa) >= lim_conversa:
+        return "conversa"
+    return None
+
+
+async def _checar_legado() -> bool:
+    """Liveness do legado pelo MESMO cliente que a Serena usa (`app.legado_local`: no mesmo
+    processo por padrão; HTTP só com LEGADO_URL explícito, ex.: Docker). Só devolve ok/erro."""
+    cliente = None
+    try:
+        from app.legado_local import criar_cliente_legado
+
+        cliente = criar_cliente_legado(timeout=3.0, tentativas=1)
+        r = await asyncio.wait_for(cliente._http.get("/status"), timeout=4)
+        return r.status_code == 200
+    except Exception:  # noqa: BLE001
+        log.warning("legado indisponível no health", exc_info=True)
+        return False
+    finally:
+        if cliente is not None:
+            with contextlib.suppress(Exception):
+                await cliente.aclose()
+
+
 # ------------------------------------------------------------------ API
 @app.get("/api/health")
 async def health(settings: SettingsDep) -> dict:
@@ -121,6 +189,7 @@ async def health(settings: SettingsDep) -> dict:
         "ambiente": settings.ambiente,
         "modo_demo": not settings.anthropic_api_key,
         "storage": settings.storage,
+        "legado": "ok" if await _checar_legado() else "erro",
     }
 
 
@@ -132,19 +201,33 @@ async def chat(
     servico: ServicoDep,
     repo: RepoDep,
 ):
+    nova = not pedido.conversa_id
     conversa_id = pedido.conversa_id or uuid.uuid4().hex
     visitante = visitante_da_requisicao(request)
 
-    # SEGURANÇA PRIMEIRO: emergência é tratada SEMPRE, mesmo em modo demonstração ou com o
-    # limite de custo estourado. O caminho de emergência é determinístico (não chama LLM).
+    # SEGURANÇA PRIMEIRO: emergência recebe SEMPRE a orientação (192/188), mesmo em modo
+    # demonstração ou com os limites estourados. Há um teto diário PRÓPRIO e alto para o
+    # caminho completo (que grava mensagens, eventos e ticket), para que "emergências" não
+    # sirvam para encher o banco; acima dele, resposta fixa determinística SEM gravar nada.
     emergencia = detectar_emergencia(pedido.mensagem)
     if emergencia is not None:
         if settings.anthropic_api_key:
+            teto = _config_int(settings, "teto_diario_emergencia", 200)
             try:
-                resposta = await _chamar_servico(servico, conversa_id, pedido.mensagem, visitante)
-                return RespostaChat(**resposta.model_dump())
+                n = await repo.contar_msgs(visitante=VISITANTE_EMERGENCIA, desde=_inicio_do_dia())
             except Exception:  # noqa: BLE001
-                log.exception("falha no atendimento de emergência; usando resposta fixa")
+                log.exception("falha ao contar emergências; usando resposta fixa")
+                n = teto
+            if n < teto:
+                try:
+                    resposta = await _chamar_servico(
+                        servico, conversa_id, pedido.mensagem, VISITANTE_EMERGENCIA
+                    )
+                    return RespostaChat.de_atendimento(resposta)
+                except Exception:  # noqa: BLE001
+                    log.exception("falha no atendimento de emergência; usando resposta fixa")
+            else:
+                log.warning("teto diário de emergência atingido; resposta fixa sem gravar")
         return RespostaChat(
             conversa_id=conversa_id,
             texto=resposta_emergencia(emergencia, settings.nome_assistente),
@@ -157,16 +240,8 @@ async def chat(
             conversa_id=conversa_id, texto=_texto_demo(settings), agente="demo", modo_demo=True
         )
 
-    desde = _inicio_do_dia()
-    tipo_limite = None
     try:
-        if await repo.contar_msgs(desde=desde) >= settings.teto_diario_msgs:
-            tipo_limite = "global"
-        elif (
-            await repo.contar_msgs(visitante=visitante, desde=desde)
-            >= settings.limite_msgs_por_visitante
-        ):
-            tipo_limite = "visitante"
+        tipo_limite = await _tipo_limite(repo, settings, visitante, conversa_id, nova)
     except Exception:  # noqa: BLE001
         # Sem contagem confiável, fecha a porta: protege o custo da demo pública.
         log.exception("falha ao contar mensagens")
@@ -194,7 +269,7 @@ async def chat(
             agente="erro",
         )
         return JSONResponse(status_code=503, content=corpo.model_dump(mode="json"))
-    return RespostaChat(**resposta.model_dump())
+    return RespostaChat.de_atendimento(resposta)
 
 
 @app.get("/api/metricas", response_model=Metricas)
@@ -212,13 +287,57 @@ async def agent_score() -> AgentScore:
     return carregar_agent_score()
 
 
-# ------------------------------------------------------------------ legado (sub-app)
-try:
-    from legado_mock.server import app as legado_app
+@app.get("/api/cron/retencao", include_in_schema=False)
+async def cron_retencao(request: Request, repo: RepoDep):
+    """Retenção LGPD (cofre vencido, mensagens/tickets antigos). Chamado pelo cron da Vercel,
+    que envia `Authorization: Bearer <CRON_SECRET>`. Sem CRON_SECRET a rota não existe."""
+    segredo = os.getenv("CRON_SECRET", "")
+    if not segredo:
+        raise HTTPException(404)
+    recebido = request.headers.get("authorization", "")
+    if not hmac.compare_digest(recebido.encode(), f"Bearer {segredo}".encode()):
+        raise HTTPException(401)
+    aplicar = getattr(repo, "aplicar_retencao", None)
+    if not callable(aplicar):
+        raise HTTPException(501, "retenção não implementada neste repositório")
+    try:
+        removidos = await aplicar()
+    except Exception as e:  # noqa: BLE001
+        log.exception("falha na retenção")
+        raise HTTPException(503, "retenção falhou") from e
+    corpo = {"ok": True, "removidos": removidos}
+    return JSONResponse(corpo, headers={"Cache-Control": "no-store"})
 
-    app.mount("/legado", legado_app)
-except Exception as e:  # noqa: BLE001
-    log.warning("legado não montado: %s", e)
+
+# ------------------------------------------------------------------ legado (sub-app)
+def legado_publico_habilitado(env: dict | None = None) -> bool:
+    """O legado simulado NÃO tem autenticação (lê cadastro, cancela consulta de qualquer um).
+
+    Só é exposto em `/legado` com `LEGADO_PUBLICO=true` (dev local, para curiosos) e NUNCA
+    em produção na Vercel (`VERCEL_ENV=production`). A Serena usa o legado pelo cliente local,
+    no mesmo processo, sem depender desta rota.
+    """
+    env = os.environ if env is None else env
+    if env.get("VERCEL_ENV") == "production":
+        return False
+    return env.get("LEGADO_PUBLICO", "").strip().lower() in ("1", "true", "sim", "yes")
+
+
+def montar_legado(alvo: FastAPI, env: dict | None = None) -> bool:
+    if not legado_publico_habilitado(env):
+        return False
+    try:
+        from legado_mock.server import app as legado_app
+
+        alvo.mount("/legado", legado_app)
+        log.warning("legado simulado exposto em /legado (LEGADO_PUBLICO=true): só para dev")
+        return True
+    except Exception as e:  # noqa: BLE001
+        log.warning("legado não montado: %s", e)
+        return False
+
+
+montar_legado(app)
 
 
 # ------------------------------------------------------------------ páginas e estáticos

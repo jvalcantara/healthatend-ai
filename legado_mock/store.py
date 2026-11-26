@@ -6,7 +6,9 @@ Duas implementações plugáveis, escolhidas por `LEGADO_STORAGE=memoria|postgre
 - `StorePostgres`: tabelas `legado_*` de `db/003_legado.sql`. Necessário no deploy
   serverless (Vercel), onde nada sobrevive em memória entre requisições. Segurança sob
   concorrência:
-    * idempotência: UNIQUE(nr_prot_cli) + `INSERT ... ON CONFLICT DO NOTHING`
+    * idempotência: UNIQUE PARCIAL (nr_prot_cli) WHERE st='M' + `INSERT ... ON CONFLICT
+      DO NOTHING`. O protocolo só "segura" enquanto o agendamento está ativo: depois de
+      cancelado, o mesmo protocolo gera um agendamento NOVO (remarcar o mesmo horário)
     * dois pacientes no mesmo horário: UNIQUE parcial (cd_med, dt_hr) WHERE st='M'
     * limite por especialidade: `pg_advisory_xact_lock` por carteirinha na transação
 
@@ -23,18 +25,21 @@ from typing import Protocol
 
 import asyncpg
 
-from app.storage.pool import PoolPreguicoso
+from app.storage.pool import MAX_CONEXOES_PADRAO, pool_compartilhado
 
 
 @dataclass
 class ResultadoMarcacao:
     cod: str  # "00" ok | "10" horário ocupado | "12" limite na especialidade
     nr: str | None = None
-    ja_processado: bool = False  # protocolo repetido: devolve o agendamento original
+    ja_processado: bool = False  # protocolo repetido: devolve o agendamento ATIVO original
 
 
 class StoreLegado(Protocol):
-    async def por_protocolo(self, prot: str) -> str | None: ...
+    async def por_protocolo(self, prot: str) -> str | None:
+        """Número do agendamento ATIVO criado com esse protocolo (cancelado não conta)."""
+        ...
+
     async def ocupados(
         self, cods_med: list[str], ini: datetime, fim: datetime
     ) -> set[tuple[str, datetime]]: ...
@@ -60,15 +65,22 @@ class StoreLegado(Protocol):
 @dataclass
 class StoreMemoria:
     agendamentos: dict[str, dict] = field(default_factory=dict)
-    protocolos: dict[str, str] = field(default_factory=dict)  # NR_PROT_CLI -> NR_AGEND
+    # NR_PROT_CLI -> NR_AGEND (só vale enquanto o agendamento estiver ativo)
+    protocolos: dict[str, str] = field(default_factory=dict)
     seq: int = 7000
 
     def _proximo_nr(self) -> str:
         self.seq += 1
         return f"AG{self.seq:07d}"
 
+    def _ativo_do_protocolo(self, prot: str) -> str | None:
+        nr = self.protocolos.get(prot) if prot else None
+        if nr and self.agendamentos.get(nr, {}).get("ST") == "M":
+            return nr
+        return None
+
     async def por_protocolo(self, prot: str) -> str | None:
-        return self.protocolos.get(prot) if prot else None
+        return self._ativo_do_protocolo(prot)
 
     async def ocupados(self, cods_med, ini, fim):
         return {
@@ -78,8 +90,8 @@ class StoreMemoria:
         }
 
     async def marcar(self, *, nr_cart, cd_med, dt_hr, prot, cods_mesma_espec, agora, limite=2):
-        if prot and prot in self.protocolos:
-            return ResultadoMarcacao("00", self.protocolos[prot], ja_processado=True)
+        if nr := self._ativo_do_protocolo(prot):
+            return ResultadoMarcacao("00", nr, ja_processado=True)
         ativos = [a for a in self.agendamentos.values() if a["ST"] == "M"]
         if any(a["CD_MED"] == cd_med and a["DT_HR"] == dt_hr for a in ativos):
             return ResultadoMarcacao("10")
@@ -131,10 +143,12 @@ def _linha(r: asyncpg.Record) -> dict:
 
 
 class StorePostgres:
-    """Estado do legado no Postgres (tabelas `legado_*`). Pool preguiçoso, serverless-friendly."""
+    """Estado do legado no Postgres (tabelas `legado_*`). Usa o pool compartilhado do processo."""
 
-    def __init__(self, dsn: str, *, schema: str | None = None, max_conexoes: int = 3):
-        self._pool = PoolPreguicoso(dsn, max_size=max_conexoes, schema=schema)
+    def __init__(
+        self, dsn: str, *, schema: str | None = None, max_conexoes: int = MAX_CONEXOES_PADRAO
+    ):
+        self._pool = pool_compartilhado(dsn, schema=schema, max_size=max_conexoes)
 
     async def fechar(self) -> None:
         await self._pool.fechar()
@@ -144,7 +158,7 @@ class StorePostgres:
             return None
         pool = await self._pool.obter()
         return await pool.fetchval(
-            "SELECT nr_agend FROM legado_agendamentos WHERE nr_prot_cli = $1", prot
+            "SELECT nr_agend FROM legado_agendamentos WHERE nr_prot_cli = $1 AND st = 'M'", prot
         )
 
     async def ocupados(self, cods_med, ini, fim):
@@ -169,7 +183,8 @@ class StorePostgres:
                     )
                     if prot and (
                         nr := await conn.fetchval(
-                            "SELECT nr_agend FROM legado_agendamentos WHERE nr_prot_cli = $1",
+                            "SELECT nr_agend FROM legado_agendamentos "
+                            "WHERE nr_prot_cli = $1 AND st = 'M'",
                             prot,
                         )
                     ):
@@ -194,7 +209,7 @@ class StorePostgres:
                         "INSERT INTO legado_agendamentos (nr_agend, nr_cart, cd_med, dt_hr, "
                         "nr_prot_cli) VALUES ('AG' || lpad(nextval('legado_seq_agend')::text, "
                         "7, '0'), $1, $2, $3, $4) "
-                        "ON CONFLICT (nr_prot_cli) DO NOTHING RETURNING nr_agend",
+                        "ON CONFLICT (nr_prot_cli) WHERE st = 'M' DO NOTHING RETURNING nr_agend",
                         nr_cart,
                         cd_med,
                         dt_hr,
@@ -202,7 +217,8 @@ class StorePostgres:
                     )
                     if nr is None:  # outro request com o mesmo protocolo ganhou a corrida
                         nr = await conn.fetchval(
-                            "SELECT nr_agend FROM legado_agendamentos WHERE nr_prot_cli = $1",
+                            "SELECT nr_agend FROM legado_agendamentos "
+                            "WHERE nr_prot_cli = $1 AND st = 'M'",
                             prot,
                         )
                         return ResultadoMarcacao("00", nr, ja_processado=True)

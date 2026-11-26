@@ -57,3 +57,44 @@ BEGIN
     RETURN n;
 END;
 $$;
+
+-- Retenção (LGPD): apaga o cofre vencido e mensagens/tickets (já mascarados) mais velhos
+-- que `dias` dias. Eventos ficam: não têm dado pessoal e alimentam o painel de métricas.
+-- Chamada pelo cron da Vercel (`/api/cron/retencao` -> RepositorioPostgres.aplicar_retencao).
+-- Uso: SELECT * FROM aplicar_retencao(30);
+CREATE OR REPLACE FUNCTION aplicar_retencao(dias INTEGER DEFAULT 30)
+RETURNS TABLE (cofre INTEGER, mensagens INTEGER, tickets INTEGER)
+LANGUAGE plpgsql AS $$
+DECLARE
+    corte TIMESTAMPTZ := now() - make_interval(days => dias);
+BEGIN
+    cofre := limpar_cofre_expirado();
+    DELETE FROM mensagens m WHERE m.criado_em < corte;
+    GET DIAGNOSTICS mensagens = ROW_COUNT;
+    DELETE FROM tickets t WHERE t.criado_em < corte;
+    GET DIAGNOSTICS tickets = ROW_COUNT;
+    RETURN NEXT;
+END;
+$$;
+
+-- Supabase: RLS LIGADO e SEM policies em todas as tabelas. Motivo: o Supabase expõe o schema
+-- public pela Data API (PostgREST) para quem tiver a anon key (que é pública por natureza).
+-- Com RLS ligado e nenhuma policy, anon/authenticated não leem nem escrevem nada. O backend
+-- conecta como DONO das tabelas (DATABASE_URL), e o dono ignora RLS (não usamos FORCE), então
+-- nada muda para a aplicação. Idempotente (ENABLE de novo não dá erro).
+ALTER TABLE mensagens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eventos   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tickets   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cofre_pii ENABLE ROW LEVEL SECURITY;
+
+-- Funções também são expostas via RPC na Data API: só o dono executa.
+REVOKE EXECUTE ON FUNCTION limpar_cofre_expirado() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION aplicar_retencao(INTEGER) FROM PUBLIC;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE EXECUTE ON FUNCTION limpar_cofre_expirado() FROM anon, authenticated;
+        REVOKE EXECUTE ON FUNCTION aplicar_retencao(INTEGER) FROM anon, authenticated;
+    END IF;
+END;
+$$;

@@ -32,6 +32,11 @@ services:
 
   # "Sistema legado" da rede de clínicas: lento, XML em latin-1 e falhas aleatórias de propósito.
   # Estado (agendamentos/protocolos) no Postgres, como no deploy serverless.
+  # Aqui ele roda SEPARADO (é o único cenário em que a API fala com o legado por HTTP; no
+  # deploy público ele roda dentro do processo da API, ver app/legado_local.py). O caos é o
+  # "ruim de propósito" original (10% de falhas, travamento de 12 s); os padrões do código
+  # são mais brandos (5%, 4 s) para a demo pública. Defina LEGADO_TOKEN no .env/shell para
+  # exigir o header X-Legado-Token (a API manda automaticamente).
   legado:
     build: .
     command: uvicorn legado_mock.server:app --host 0.0.0.0 --port 8090
@@ -41,6 +46,8 @@ services:
       LEGADO_LATENCIA_MIN: "0.8"
       LEGADO_LATENCIA_MAX: "2.5"
       LEGADO_TAXA_ERRO: "0.10"
+      LEGADO_TRAVAMENTO_S: "12"
+      LEGADO_TOKEN: ${LEGADO_TOKEN:-}
     ports:
       - "8090:8090"
     depends_on:
@@ -61,7 +68,8 @@ services:
       <<: *banco
       STORAGE: postgres
       LEGADO_STORAGE: postgres
-      LEGADO_URL: http://legado:8090
+      LEGADO_URL: http://legado:8090  # explícito e != padrão -> HTTP (app/legado_local.py)
+      LEGADO_TOKEN: ${LEGADO_TOKEN:-}
     ports:
       - "8000:8000"
     depends_on:

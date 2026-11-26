@@ -33,25 +33,34 @@ HEADERS_SEGURANCA = {
 
 
 def ip_do_cliente(request: Request) -> str:
-    """IP real atrás do proxy da Vercel (x-forwarded-for) ou da conexão direta."""
-    xff = request.headers.get("x-forwarded-for", "")
-    if xff:
-        return xff.split(",")[0].strip()
-    real = request.headers.get("x-real-ip")
+    """IP real do cliente.
+
+    Na Vercel, `x-real-ip` é preenchido pela borda com o IP de quem conectou (não dá para o
+    cliente forjar). Fora dela, usamos o PRIMEIRO item de `x-forwarded-for` (proxy reverso
+    local) e, por fim, o IP da conexão direta.
+    """
+    real = request.headers.get("x-real-ip", "").strip()
     if real:
-        return real.strip()
+        return real
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff.strip():
+        return xff.split(",")[0].strip()
     return request.client.host if request.client else "desconhecido"
 
 
-def hash_visitante(ip: str, user_agent: str, sal: str | None = None) -> str:
-    """Identificador estável e anônimo: nunca guardamos IP nem user-agent em claro."""
+def hash_visitante(ip: str, sal: str | None = None) -> str:
+    """Identificador estável e anônimo: nunca guardamos o IP em claro.
+
+    Só o IP entra no hash (com sal). User-Agent NÃO entra: trocá-lo era um jeito trivial de
+    burlar o limite por visitante e esgotar o teto global da demo.
+    """
     sal = sal if sal is not None else os.getenv("VISITANTE_SAL", _SAL_PADRAO)
-    bruto = f"{sal}|{ip}|{user_agent}".encode()
+    bruto = f"{sal}|{ip}".encode()
     return "v_" + hashlib.sha256(bruto).hexdigest()[:24]
 
 
 def visitante_da_requisicao(request: Request) -> str:
-    return hash_visitante(ip_do_cliente(request), request.headers.get("user-agent", ""))
+    return hash_visitante(ip_do_cliente(request))
 
 
 class HeadersSeguranca(BaseHTTPMiddleware):

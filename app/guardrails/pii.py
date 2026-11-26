@@ -7,22 +7,58 @@ passando um token, a tool usa `CofrePII.desmascarar` para recuperar o valor real
 - o mesmo valor recebe sempre o mesmo token dentro da conversa (o agente consegue
   "lembrar" que [CART_1] é a carteirinha do paciente)
 
-Limitação conhecida (documentada no README): nomes próprios e datas de nascimento não
-são mascarados nesta versão.
+Formatos cobertos (a entrada é normalizada antes: travessões Unicode viram '-', espaços
+repetidos viram um só):
+- carteirinha `VS-410727955`, `vs 410727955`, `VS–410727955`; 9 dígitos soltos só quando
+  precedidos de "carteirinha", "cart", "carteira" ou "número do plano"
+- CPF `131.647.525-55` (sempre); `131 647 525 55`, `131647525-55`, `13164752555` (só se os
+  dígitos verificadores batem)
+- telefone `(34) 99372-5374`, `34 99372-5374`, `+55 34 993725374`, `+5534993725374`,
+  `34993725374`; 4+4 dígitos só com hífen ou com DDD (evita "dia 2026 1430")
+- e-mail
+- data no PASSADO com ano de 4 dígitos (`dd/mm/aaaa`, `dd-mm-aaaa`, `dd.mm.aaaa`) vira
+  `[DATA_n]`: é como a data de nascimento aparece. Datas futuras não são mascaradas porque são
+  datas de consulta que o agente precisa ler.
+
+Limitação conhecida (documentada no README): nomes próprios não são mascarados.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
-_CARTEIRINHA = re.compile(r"\bVS[-\s]?(\d{9})\b", re.IGNORECASE)
+from app import relogio
+
+_TRACOS = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d]")
+_ESPACOS = re.compile(r"[ \t\u00a0\u2000-\u200b\u202f\u205f\u3000]+")
+
+_CARTEIRINHA = re.compile(r"\bVS ?-? ?(\d{9})(?!\d)", re.IGNORECASE)
+_CARTEIRINHA_CONTEXTO = re.compile(
+    r"\b(carteirinha|carteira|cart|n(?:u|ú)mero do plano)\b([^\d\n\[]{0,25}?)"
+    r"(?<![\d-])(\d{9})(?![\d]|[-.\s]\d)",
+    re.IGNORECASE,
+)
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
-_CPF_FORMATADO = re.compile(r"(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)")
-_TELEFONE = re.compile(r"(?<!\d)(?:\+?55\s?)?(?:\(\d{2}\)\s?|\d{2}\s)?9?\d{4}[-\s]\d{4}(?!\d)")
-_ONZE_DIGITOS = re.compile(r"(?<!\d)\d{10,11}(?!\d)")
-_TOKEN = re.compile(r"\[(CPF|TEL|EMAIL|CART)_\d+\]")
-_TOKEN_PARTES = re.compile(r"^\[(CPF|TEL|EMAIL|CART)_(\d+)\]$")
+_DATA = re.compile(r"(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?![\d/.-]?\d)")
+_CPF_FORMATADO = re.compile(r"(?<![\d.])\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)")
+_CPF_SOLTO = re.compile(r"(?<![\d.-])\d{3}[. ]?\d{3}[. ]?\d{3}[-. ]?\d{2}(?![\d])")
+_TELEFONE = re.compile(
+    r"(?<![\d+])(?:"
+    r"(?:\+?55 ?)?(?:\(\d{2}\) ?|\d{2}[ -]?)9?\d{4}[- ]?\d{4}"  # com DDD
+    r"|9?\d{4}-\d{4}"  # sem DDD: só com hífen
+    r")(?!\d)"
+)
+_DEZ_ONZE_DIGITOS = re.compile(r"(?<!\d)\d{10,11}(?!\d)")
+_TIPOS = "CPF|TEL|EMAIL|CART|DATA"
+_TOKEN = re.compile(rf"\[({_TIPOS})_\d+\]")
+_TOKEN_PARTES = re.compile(rf"^\[({_TIPOS})_(\d+)\]$")
+
+
+def normalizar_entrada(texto: str) -> str:
+    """Travessões Unicode -> '-', espaços repetidos/especiais -> um espaço."""
+    return _ESPACOS.sub(" ", _TRACOS.sub("-", texto))
 
 
 def encontrar_tokens(texto: str) -> list[str]:
@@ -40,6 +76,10 @@ def cpf_valido(digitos: str) -> bool:
         if (soma * 10 % 11) % 10 != d[i]:
             return False
     return True
+
+
+def _formatar_cpf(n: str) -> str:
+    return f"{n[:3]}.{n[3:6]}.{n[6:9]}-{n[9:]}"
 
 
 @dataclass
@@ -60,19 +100,44 @@ class CofrePII:
             self._por_token[token] = valor
         return self._por_valor[chave]
 
-    def mascarar(self, texto: str) -> str:
+    def mascarar(self, texto: str, *, datas: bool = True) -> str:
+        """Troca PII por tokens. `datas=False` não mascara datas (usado na verificação de
+        saída: o modelo nunca viu a data real do paciente, então data na saída não é vazamento)."""
+        texto = normalizar_entrada(texto)
         texto = _CARTEIRINHA.sub(lambda m: self._token("CART", f"VS-{m.group(1)}"), texto)
         texto = _EMAIL.sub(lambda m: self._token("EMAIL", m.group(0).lower()), texto)
+        if datas:
+            texto = _DATA.sub(self._data, texto)
         texto = _CPF_FORMATADO.sub(lambda m: self._token("CPF", m.group(0)), texto)
+        texto = _CPF_SOLTO.sub(self._cpf_solto, texto)
+        texto = _CARTEIRINHA_CONTEXTO.sub(
+            lambda m: m.group(1) + m.group(2) + self._token("CART", f"VS-{m.group(3)}"), texto
+        )
         texto = _TELEFONE.sub(lambda m: self._token("TEL", re.sub(r"\D", "", m.group(0))), texto)
 
         def numero_solto(m: re.Match) -> str:
             n = m.group(0)
             if len(n) == 11 and cpf_valido(n):
-                return self._token("CPF", f"{n[:3]}.{n[3:6]}.{n[6:9]}-{n[9:]}")
+                return self._token("CPF", _formatar_cpf(n))
             return self._token("TEL", n)
 
-        return _ONZE_DIGITOS.sub(numero_solto, texto)
+        return _DEZ_ONZE_DIGITOS.sub(numero_solto, texto)
+
+    def _cpf_solto(self, m: re.Match) -> str:
+        digitos = re.sub(r"\D", "", m.group(0))
+        if cpf_valido(digitos):
+            return self._token("CPF", _formatar_cpf(digitos))
+        return m.group(0)  # pode ser telefone: as regras seguintes decidem
+
+    def _data(self, m: re.Match) -> str:
+        dia, mes, ano = int(m.group(1)), int(m.group(3)), int(m.group(4))
+        try:
+            d = date(ano, mes, dia)
+        except ValueError:
+            return m.group(0)
+        if d >= relogio.hoje():
+            return m.group(0)  # data futura = data de consulta, o agente precisa ler
+        return self._token("DATA", f"{d:%d/%m/%Y}")
 
     def desmascarar(self, texto: str) -> str:
         """Troca tokens pelos valores reais. Use só na camada de tools, nunca no prompt."""

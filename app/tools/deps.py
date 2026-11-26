@@ -8,11 +8,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app import relogio
 from app.adapters.legado import LegadoClient
 from app.contracts import Evento, Intencao, Retriever, TipoEvento, Trecho
 from app.guardrails.pii import CofrePII
 
 Fluxo = Literal["agendamento", "cobertura"]
+# O que o fluxo espera do paciente na PRÓXIMA mensagem (decide se dá para pular o roteador).
+Aguardando = Literal["identidade", "horario", "confirmacao"]
 
 
 class HorarioProposto(BaseModel):
@@ -34,6 +37,7 @@ class EstadoConversa(BaseModel):
 
     turno: int = 0
     fluxo_ativo: Fluxo | None = None
+    aguardando: Aguardando | None = None
     ultima_intencao: Intencao | None = None
     carteirinha_token: str | None = None
     identidade_confirmada: bool = False
@@ -47,6 +51,9 @@ class EstadoConversa(BaseModel):
     ultimos_horarios: list[dict] = Field(default_factory=list)  # última busca (máx. 6)
     horario_proposto: HorarioProposto | None = None
     agendamentos_criados: list[str] = Field(default_factory=list)
+    # muda a cada cancelamento de consulta desta conversa: entra no protocolo idempotente para
+    # que reagendar o MESMO horário depois de cancelar gere um agendamento novo
+    ciclo_agendamento: int = 0
     cancelamento_pendente: str | None = None  # número aguardando ciência de ocorrência
     cancelamento_pendente_turno: int | None = None
     oferta_humano_pendente: bool = False
@@ -100,6 +107,24 @@ class EstadoConversa(BaseModel):
             )
         return "\n".join(linhas)
 
+    def atualizar_aguardando(self) -> None:
+        """Deriva, do estado de negócio, o dado que o fluxo espera na próxima mensagem.
+
+        None = só respostas curtas ("sim", "o segundo") continuam o fluxo sem o roteador.
+        """
+        if self.fluxo_ativo != "agendamento":
+            self.aguardando = None
+        elif self.cancelamento_pendente or (
+            self.horario_proposto and not self.horario_proposto.numero_agendamento
+        ):
+            self.aguardando = "confirmacao"
+        elif not self.identidade_confirmada:
+            self.aguardando = "identidade"
+        elif self.ultimos_horarios:
+            self.aguardando = "horario"
+        else:
+            self.aguardando = None
+
 
 @dataclass
 class ColetorEventos:
@@ -125,7 +150,7 @@ class DepsAtendimento:
     eventos: ColetorEventos
     legado: LegadoClient | None = None
     retriever: Retriever | None = None
-    hoje: datetime = field(default_factory=datetime.now)
+    hoje: datetime = field(default_factory=relogio.agora)
     # efeitos colaterais do turno, lidos pelo serviço depois da execução do agente
     tools_chamadas: list[str] = field(default_factory=list)
     trechos_vistos: dict[str, Trecho] = field(default_factory=dict)

@@ -291,8 +291,10 @@
         <h4>Projeto</h4>
         <ul>
           <li><a href="/painel">Painel técnico (métricas ao vivo)</a></li>
-          <li><a href="https://github.com/SEU-USUARIO/atende-saude" rel="noopener">Código no GitHub</a></li>
-          <li><a href="/legado/status">Status do sistema legado</a></li>
+          <!-- TROCAR: link do GitHub (e do vídeo) em /assets/links.js, único ponto de configuração -->
+          <li hidden><a data-link="repo" href="#" rel="noopener">Código no GitHub</a></li>
+          <li hidden><a data-link="video" href="#" rel="noopener">Vídeo da demonstração</a></li>
+          <li><a href="/api/health">Status da API e do sistema legado</a></li>
         </ul>
       </div>
       <div class="aviso">
@@ -346,6 +348,7 @@
     <p class="serena-rodape">Demonstração com dados fictícios · <a href="/painel">ver painel técnico</a></p>
   </section>
 
+  <script src="/assets/links.js" defer></script>
   <script src="/assets/chat.js" defer></script>
 </body>
 </html>

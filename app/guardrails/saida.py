@@ -66,9 +66,10 @@ def verificar_saida(texto: str, cofre: CofrePII) -> ResultadoSaida:
             if "pii_token_desconhecido" not in acionados:
                 acionados.append("pii_token_desconhecido")
 
-    # 1b. PII crua: um cofre descartável detecta; trocamos cada achado
+    # 1b. PII crua: um cofre descartável detecta; trocamos cada achado. Datas ficam de fora:
+    # o modelo nunca recebeu a data real do paciente, e datas de consulta são legítimas.
     sonda = CofrePII()
-    mascarado = sonda.mascarar(texto)
+    mascarado = sonda.mascarar(texto, datas=False)
     if sonda.tokens:
         texto = mascarado
         for token in sonda.tokens:

@@ -6,7 +6,9 @@ A chave vem de `PII_CHAVE` (gere com
 ATENÇÃO: enquanto o campo `pii_chave` não existe em `app/config.py` (pedido feito ao
 ORQUESTRADOR em COORDENACAO.md), a chave é lida direto com `os.getenv`. Sem a variável,
 usamos uma chave DERIVADA DE UMA FRASE FIXA, pública, **apenas para dev/testes**. Em
-ambiente de produção (`AMBIENTE=prod`/`producao`/`production`) a ausência da chave é erro.
+produção a ausência da chave é erro. "Produção" = `AMBIENTE` (settings ou env) em
+prod/producao/production OU `VERCEL_ENV=production` (a Vercel define sozinha; assim um
+deploy que esqueceu `AMBIENTE` não cifra o cofre com a chave pública).
 """
 
 from __future__ import annotations
@@ -24,12 +26,22 @@ _AMBIENTES_PRODUCAO = {"prod", "producao", "production"}
 _FRASE_DEV = b"healthatend-dev-somente-local-nao-use-em-producao"
 
 
+def em_producao() -> bool:
+    ambientes = {
+        (get_settings().ambiente or "").strip().lower(),
+        (os.getenv("AMBIENTE") or "").strip().lower(),
+    }
+    return bool(ambientes & _AMBIENTES_PRODUCAO) or (
+        (os.getenv("VERCEL_ENV") or "").strip().lower() == "production"
+    )
+
+
 def _chave() -> bytes:
     settings = get_settings()
     chave = getattr(settings, "pii_chave", None) or os.getenv("PII_CHAVE")
     if chave:
         return chave.encode() if isinstance(chave, str) else chave
-    if settings.ambiente.lower() in _AMBIENTES_PRODUCAO:
+    if em_producao():
         raise RuntimeError("PII_CHAVE não configurada: obrigatória em produção.")
     # Fallback de DEV: chave determinística derivada de frase pública. Não protege nada.
     return base64.urlsafe_b64encode(hashlib.sha256(_FRASE_DEV).digest())

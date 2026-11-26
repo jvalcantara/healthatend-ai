@@ -14,6 +14,9 @@ Decisão (documentada também em COORDENACAO.md):
   com loop novo, ou testes com um loop por teste), um pool novo é criado.
 - Sem JSON codec registrado (evita introspecção extra por conexão): JSONB entra como
   texto (`$1::jsonb`) e sai via `json.loads`.
+- UM pool por DSN (+schema) por instância: `pool_compartilhado(dsn)`. Repositório, store do
+  legado e retriever do RAG usam o mesmo pool (antes eram até 3 pools por instância, cada um
+  com várias conexões, o que esgota rápido o limite do Supabase grátis).
 """
 
 from __future__ import annotations
@@ -64,6 +67,27 @@ class PoolPreguicoso:
         return self._pool
 
     async def fechar(self) -> None:
+        """Fecha o pool (testes/shutdown). Um pool compartilhado é recriado na próxima query."""
         if self._pool is not None and self._loop is asyncio.get_running_loop():
             await self._pool.close()
         self._pool = None
+
+
+# --------------------------------------------------------------- pool compartilhado
+MAX_CONEXOES_PADRAO = 3
+_COMPARTILHADOS: dict[tuple[str, str | None], PoolPreguicoso] = {}
+
+
+def pool_compartilhado(
+    dsn: str, *, schema: str | None = None, max_size: int = MAX_CONEXOES_PADRAO
+) -> PoolPreguicoso:
+    """O MESMO `PoolPreguicoso` para todo mundo que usa este DSN (+schema) no processo.
+
+    `max_size` só vale para quem cria a entrada (o primeiro a pedir). A proteção contra troca
+    de event loop é do próprio `PoolPreguicoso` (recria o asyncpg.Pool no loop novo).
+    """
+    chave = (dsn, schema)
+    pool = _COMPARTILHADOS.get(chave)
+    if pool is None:
+        pool = _COMPARTILHADOS[chave] = PoolPreguicoso(dsn, max_size=max_size, schema=schema)
+    return pool
