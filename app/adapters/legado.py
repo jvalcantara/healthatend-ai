@@ -245,6 +245,7 @@ class LegadoClient:
             odonto=self._txt(b, "FL_ODONTO") == "S",
             adesao=datetime.strptime(self._txt(b, "DT_ADESAO"), "%Y%m%d").date(),
             situacao=SITUACOES[self._txt(b, "ST_BENEF")],
+            demonstracao=b.findtext("FL_DEMO") == "S",
         )
 
     async def buscar_horarios(

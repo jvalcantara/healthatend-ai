@@ -55,14 +55,14 @@ MSG_BLOQUEADA = (
 )
 _CHAVE_PROPOSTA = "__proposta__"
 _CHAVE_FALHAS = "__falhas__"
-_CARTEIRINHA = re.compile(r"^VS ?-? ?(\d{9})$", re.IGNORECASE)
+_CARTEIRINHA = re.compile(r"^(?:VS ?-? ?)?(\d{5,12})$", re.IGNORECASE)
 
 
 # ==================================================================== modelos
 class Identificacao(BaseModel):
     """Carteirinha + nascimento: exigidos em toda chamada que toca dados do paciente."""
 
-    carteirinha: str = Field(description="Carteirinha no formato VS-000000000.")
+    carteirinha: str = Field(description="Carteirinha (VS-000000000; 5 a 12 dígitos).")
     nascimento: date = Field(description="Data de nascimento (AAAA-MM-DD ou DD/MM/AAAA).")
 
     @field_validator("carteirinha")
@@ -70,7 +70,7 @@ class Identificacao(BaseModel):
     def _normalizar_carteirinha(cls, v: str) -> str:
         m = _CARTEIRINHA.match(v.strip())
         if not m:
-            raise ValueError("carteirinha deve estar no formato VS-000000000")
+            raise ValueError("carteirinha deve ter de 5 a 12 dígitos (ex.: VS-000000000)")
         return f"VS-{m.group(1)}"
 
     @field_validator("nascimento", mode="before")
@@ -208,7 +208,7 @@ async def _conferir(rec: Recursos, ident: Identificacao) -> Beneficiario:
         if not isinstance(f.__cause__, BeneficiarioNaoEncontrado):
             raise
         benef = None  # não revela se a carteirinha existe
-    if benef is None or benef.nascimento != ident.nascimento:
+    if benef is None or (not benef.demonstracao and benef.nascimento != ident.nascimento):
         await rec.repositorio.salvar_cofre(chave, {_CHAVE_FALHAS: str(falhas + 1)})
         raise _Falha(MSG_NAO_CONFEREM)
     return benef

@@ -75,7 +75,7 @@ async def consultar_beneficiario(
         )
     except FalhaLegado as f:
         return f.mensagem
-    if benef.nascimento != nascimento:
+    if not benef.demonstracao and benef.nascimento != nascimento:
         estado.tentativas_identidade += 1
         # não revela qual dado está errado nem o valor correto (LGPD / engenharia social)
         return (

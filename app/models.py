@@ -37,6 +37,7 @@ class Beneficiario(BaseModel):
     odonto: bool
     adesao: date
     situacao: Situacao
+    demonstracao: bool = False  # visitante do cadastro aberto: nascimento não é conferido
 
     def dias_desde_adesao(self, hoje: date | None = None) -> int:
         return ((hoje or date.today()) - self.adesao).days

@@ -9,7 +9,8 @@ passando um token, a tool usa `CofrePII.desmascarar` para recuperar o valor real
 
 Formatos cobertos (a entrada é normalizada antes: travessões Unicode viram '-', espaços
 repetidos viram um só):
-- carteirinha `VS-410727955`, `vs 410727955`, `VS–410727955`; 9 dígitos soltos só quando
+- carteirinha `VS-410727955`, `vs 410727955`, `VS–410727955` (5 a 12 dígitos); dígitos soltos quando
+  a mensagem é só o número ou quando
   precedidos de "carteirinha", "cart", "carteira" ou "número do plano"
 - CPF `131.647.525-55` (sempre); `131 647 525 55`, `131647525-55`, `13164752555` (só se os
   dígitos verificadores batem)
@@ -34,12 +35,15 @@ from app import relogio
 _TRACOS = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d]")
 _ESPACOS = re.compile(r"[ \t\u00a0\u2000-\u200b\u202f\u205f\u3000]+")
 
-_CARTEIRINHA = re.compile(r"\bVS ?-? ?(\d{9})(?!\d)", re.IGNORECASE)
+_CARTEIRINHA = re.compile(r"\bVS ?-? ?(\d{5,12})(?!\d)", re.IGNORECASE)
 _CARTEIRINHA_CONTEXTO = re.compile(
     r"\b(carteirinha|carteira|cart|n(?:u|ú)mero do plano)\b([^\d\n\[]{0,25}?)"
-    r"(?<![\d-])(\d{9})(?![\d]|[-.\s]\d)",
+    r"(?<![\d-])(\d{5,12})(?![\d]|[-.\s]\d)",
     re.IGNORECASE,
 )
+# mensagem que é só um número (resposta a "qual a sua carteirinha?"); 10-11 dígitos ficam
+# com telefone/CPF
+_CARTEIRINHA_SOZINHA = re.compile(r"^\s*(\d{5,9}|\d{12})\s*[.!]?\s*$")
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
 _DATA = re.compile(r"(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?![\d/.-]?\d)")
 _CPF_FORMATADO = re.compile(r"(?<![\d.])\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)")
@@ -113,6 +117,7 @@ class CofrePII:
         texto = _CARTEIRINHA_CONTEXTO.sub(
             lambda m: m.group(1) + m.group(2) + self._token("CART", f"VS-{m.group(3)}"), texto
         )
+        texto = _CARTEIRINHA_SOZINHA.sub(lambda m: self._token("CART", f"VS-{m.group(1)}"), texto)
         texto = _TELEFONE.sub(lambda m: self._token("TEL", re.sub(r"\D", "", m.group(0))), texto)
 
         def numero_solto(m: re.Match) -> str:

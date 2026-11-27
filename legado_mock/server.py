@@ -40,6 +40,7 @@ import hmac
 import json
 import os
 import random
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -62,12 +63,21 @@ def _env_float(nome: str, padrao: float) -> float:
     return float(os.getenv(nome) or padrao)
 
 
+_CART_VISITANTE = re.compile(r"VS-\d{5,12}")
+
+
 @dataclass
 class Config:
     latencia_min: float = field(default_factory=lambda: _env_float("LEGADO_LATENCIA_MIN", 0.8))
     latencia_max: float = field(default_factory=lambda: _env_float("LEGADO_LATENCIA_MAX", 2.5))
     taxa_erro: float = field(default_factory=lambda: _env_float("LEGADO_TAXA_ERRO", 0.05))
     travamento_s: float = field(default_factory=lambda: _env_float("LEGADO_TRAVAMENTO_S", 4.0))
+    # Demonstração: carteirinha fora do cadastro vira um beneficiário "visitante" (ativo,
+    # Plano Essencial, sem carência), sem conferir nascimento. Assim qualquer pessoa testa o
+    # fluxo completo no site. Determinístico e sem estado: funciona em serverless.
+    cadastro_aberto: bool = field(
+        default_factory=lambda: os.getenv("LEGADO_CADASTRO_ABERTO", "false").lower() == "true"
+    )
 
 
 @dataclass
@@ -163,6 +173,24 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
         rnd = random.Random(f"{med['cod']}-{dia.isoformat()}")
         return [s for s in todos if rnd.random() > 0.5]
 
+    def paciente(request: Request, nr_cart: str) -> dict | None:
+        estado: Estado = request.app.state.estado
+        chave = nr_cart.strip().upper()
+        if p := estado.pacientes.get(chave):
+            return p
+        if request.app.state.config.cadastro_aberto and _CART_VISITANTE.fullmatch(chave):
+            return {
+                "carteirinha": chave,
+                "nome": "Visitante",
+                "nascimento": "1990-01-01",  # não é conferido (FL_DEMO=S)
+                "plano": "ESSENCIAL",
+                "odonto": False,
+                "meses_desde_adesao": 24,
+                "situacao": "ATIVO",
+                "demo": True,
+            }
+        return None
+
     def medico(estado: Estado, cod: str) -> dict | None:
         return next((m for m in estado.rede["medicos"] if m["cod"] == cod), None)
 
@@ -176,7 +204,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
         if erro := await caos(request):
             return erro
         estado: Estado = request.app.state.estado
-        p = estado.pacientes.get(NR_CART.strip().upper())
+        p = paciente(request, NR_CART)
         if not p:
             return xml(ret("04", "BENEFICIARIO NAO LOCALIZADO"))
         nasc = date.fromisoformat(p["nascimento"])
@@ -191,6 +219,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
             + f"<FL_ODONTO>{'S' if p['odonto'] else 'N'}</FL_ODONTO>"
             + f"<DT_ADESAO>{adesao:%Y%m%d}</DT_ADESAO>"
             + f"<ST_BENEF>{ST_BENEF[p['situacao']]}</ST_BENEF>"
+            + ("<FL_DEMO>S</FL_DEMO>" if p.get("demo") else "")
             + "</BENEF>"
         )
 
@@ -256,7 +285,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
         efetiva_antes_de_falhar = random.random() < 0.5
 
         async def efetivar() -> str:
-            p = estado.pacientes.get(NR_CART.strip().upper())
+            p = paciente(request, NR_CART)
             if not p:
                 return ret("04", "BENEFICIARIO NAO LOCALIZADO")
             if p["situacao"] != "ATIVO":
@@ -332,4 +361,7 @@ def criar_app(config: Config | None = None, estado: Estado | None = None) -> Fas
     return app
 
 
-app = criar_app()
+# app usada pela API (in-process): cadastro aberto por padrão, para a demonstração no site.
+app = criar_app(
+    Config(cadastro_aberto=os.getenv("LEGADO_CADASTRO_ABERTO", "true").lower() == "true")
+)
