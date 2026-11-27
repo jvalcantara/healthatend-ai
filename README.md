@@ -8,7 +8,7 @@
 [![Painel técnico](https://img.shields.io/badge/painel-Agent%20Score%20v1%20vs%20v2-E3BC6A?style=flat-square)](https://healthatend-ai.vercel.app/painel)
 [![CI](https://github.com/jvalcantara/healthatend-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/jvalcantara/healthatend-ai/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-372%20passando-8CC4AE?style=flat-square)
+![Testes](https://img.shields.io/badge/testes-382%20passando-8CC4AE?style=flat-square)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-A9BAB4?style=flat-square)](LICENSE)
 
 <img src="docs/img/landing.jpg" alt="Página inicial da HealthAtend.AI em modo escuro, com a Serena respondendo uma dúvida sobre carência" width="900">
@@ -149,6 +149,17 @@ make comparar A=tmp/barato B=tmp/barato-langgraph
 
 Execuções com `--orquestrador langgraph` vão sempre para `evals/results/tmp/` e não entram no painel como versão.
 
+Sem rodar nada localmente: **Actions → [Eval barato](https://github.com/jvalcantara/healthatend-ai/actions/workflows/eval-barato.yml) → Run workflow** (pydantic, langgraph ou ambos). Usa o secret `ANTHROPIC_API_KEY`, não faz commit e mostra a tabela no resumo do job.
+
+Resultado no smoke sem juiz (27/11/2026, Haiku 5.5):
+
+| Orquestrador | 1ª rodada | Depois dos ajustes | Custo por conversa | p95 |
+|---|---|---|---|---|
+| Pydantic AI (produção) | 91,5 | 100 | US$ 0,0051 | 5,4 s |
+| LangGraph | 89,0 | 100 | US$ 0,0045 | 3,5 s |
+
+Os ajustes vieram dos casos que falharam e valem para os dois: plano suspenso passou a citar a seção 8 do manual (carência pendente, a seção 3), o pedido explícito de humano passou a registrar a intenção `falar_com_humano` e o avaliador passou a reconhecer os nomes do núcleo de ferramentas. Nota 100 aqui significa que todas as verificações determinísticas passaram; a régua de versão continua sendo o Agent Score completo, com juiz.
+
 ## Outros números
 
 ### Resiliência do legado (legado falhando em 20% das chamadas)
@@ -179,7 +190,7 @@ O que mais rendeu foi traduzir a linguagem do paciente para a do manual ("exame 
 | **Backend** | Python 3.13, FastAPI, Pydantic v2, pydantic-settings, httpx, asyncpg |
 | **Dados** | PostgreSQL 16 + pgvector (Supabase em produção), RLS, migrações SQL idempotentes |
 | **Segurança e LGPD** | Mascaramento de PII, cofre cifrado com Fernet (cryptography), retenção via cron, defusedxml, rate limit por IP |
-| **Qualidade** | pydantic-evals, LLM-as-judge, simulador de pacientes, Agent Score, pytest (372 testes), ruff |
+| **Qualidade** | pydantic-evals, LLM-as-judge, simulador de pacientes, Agent Score, pytest (382 testes), ruff |
 | **Observabilidade** | Logfire (OpenTelemetry), eventos tipados, painel próprio |
 | **Infra e deploy** | Vercel (Functions + CDN, região gru1, cron), Supabase, GitHub Actions (CI com Postgres, evals em PR, workflows manuais), Docker Compose, uv |
 | **Front-end** | HTML, CSS e JavaScript puros, gráficos em SVG próprio, dark mode, acessibilidade (AA, teclado, `prefers-reduced-motion`) |
@@ -188,7 +199,7 @@ O que mais rendeu foi traduzir a linguagem do paciente para a do manual ("exame 
 
 ```bash
 uv sync                       # dependências
-uv run pytest                 # 372 testes, sem LLM e sem rede
+uv run pytest                 # 382 testes, sem LLM e sem rede
 make dev                      # site em http://localhost:8000 (modo memória, sem banco)
 ```
 
@@ -219,6 +230,7 @@ db/                   schema SQL idempotente
 ```
 
 ## Limitações conhecidas
+- **Cadastro aberto na demonstração:** carteirinha fora do cadastro fictício vira um visitante com Plano Essencial ativo, sem conferir o nascimento, para qualquer pessoa testar o fluxo no site. Os evals rodam com o cadastro fechado (`LEGADO_CADASTRO_ABERTO=false`), como num plano de verdade.
 - Nomes próprios não são mascarados (CPF, carteirinha, telefone, e-mail e datas são).
 - Os detectores de emergência e de injection são regras: funcionam nos casos testados, mas precisam de mais exemplos reais.
 - O rate limit da demo é check-then-act: sob rajada simultânea pode deixar passar algumas mensagens além do teto.
