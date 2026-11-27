@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Painel técnico · HealthAtend.AI</title>
-  <meta name="description" content="Métricas ao vivo, resiliência do legado e Agent Score da Serena. Projeto de portfólio.">
+  <title>Painel da Serena | HealthAtend.AI</title>
+  <meta name="description" content="Métricas ao vivo, resiliência do legado e Agent Score da Serena, v1 e v2. Projeto de portfólio.">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0f1e21">
+  <meta name="color-scheme" content="dark">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Spectral:ital,wght@0,300;0,400;1,300&display=swap">
   <link rel="stylesheet" href="/assets/base.css">
   <link rel="stylesheet" href="/assets/painel.css">
 </head>
@@ -18,17 +20,17 @@
   <header class="p-topo">
     <div class="container">
       <a class="marca" href="/" aria-label="HealthAtend.AI, voltar ao site">
-        <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#2F5D4A"/><path d="M32 14c-9 8-13 15-13 22a13 13 0 0 0 26 0c0-7-4-14-13-22z" fill="#CFE0D2"/><path d="M32 26v20M25 36h14" stroke="#2F5D4A" stroke-width="4" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#8CC4AE" stroke-width="3.5"/><circle cx="32" cy="32" r="8" fill="#E3BC6A"/></svg>
         <b class="nome">HealthAtend<em>.AI</em></b><small>Painel técnico</small>
       </a>
       <nav aria-label="Painel">
-        <a href="#metricas" class="opc">Métricas</a>
-        <a href="#score" class="opc">Agent Score</a>
-        <a href="#arquitetura" class="opc">Arquitetura</a>
+        <a href="#metricas">Ao vivo</a>
+        <a href="#score">Agent Score</a>
+        <a href="#arquitetura">Arquitetura</a>
         <!-- TROCAR: link do GitHub (e do vídeo) em /assets/links.js, único ponto de configuração -->
         <a data-link="repo" href="#" rel="noopener" hidden>GitHub</a>
         <a data-link="video" href="#" rel="noopener" hidden>Vídeo da demo</a>
-        <a href="/#chat">Testar a Serena</a>
+        <a class="btn btn-secundario" href="/#chat">Testar a Serena</a>
       </nav>
     </div>
   </header>
@@ -36,71 +38,88 @@
   <main class="p-main" id="conteudo">
     <div class="container">
       <div class="p-intro">
-        <div>
-          <h1>Como a Serena está se saindo</h1>
-          <p>Métricas de produção da demo pública, resiliência da integração com o sistema legado e a evolução da qualidade medida por avaliação automática.</p>
-        </div>
+        <h1>Como a Serena está se saindo</h1>
+        <p>Métricas de produção da demo pública, resiliência da integração com o sistema legado e a evolução da qualidade entre versões, medida por avaliação automática.</p>
         <div class="estado" aria-live="polite">
-          <span class="pilula" id="st-api"><span class="p" aria-hidden="true"></span><span>API: verificando…</span></span>
-          <span class="pilula" id="st-modo"><span class="p" aria-hidden="true"></span><span>Modo: …</span></span>
-          <span id="st-atualizado">Atualizando a cada 15 s</span>
+          <span class="pilula" id="st-api"><span class="p" aria-hidden="true"></span><span>API: verificando</span></span>
+          <span class="pilula" id="st-modo"><span class="p" aria-hidden="true"></span><span>Modo: verificando</span></span>
+          <span class="atualizado" id="st-atualizado">Atualizando a cada 15 s</span>
           <button type="button" id="btn-atualizar">Atualizar agora</button>
         </div>
       </div>
 
-      <!-- KPIs -->
-      <section id="metricas" aria-labelledby="t-metricas">
-        <h2 id="t-metricas" class="sr-only">Métricas ao vivo</h2>
-        <div class="kpis">
-          <div class="kpi destaque" title="Percentual de conversas em que não houve passagem para atendente humano. Não mede se o problema do paciente foi resolvido: uma conversa abandonada também conta. A qualidade da resolução é medida no Agent Score."><span class="rot">Conversas sem transferência para humano</span><span class="val" data-m="resolvidas_sem_humano_pct" data-fmt="pct">–</span><span class="sub">sem passagem para atendente; não indica resolução (ver "Como foi medido")</span></div>
-          <div class="kpi"><span class="rot">Conversas</span><span class="val" data-m="conversas">–</span><span class="sub"><span data-m="mensagens">–</span> mensagens</span></div>
-          <div class="kpi"><span class="rot">Agendamentos feitos</span><span class="val" data-m="agendamentos">–</span><span class="sub">direto no sistema legado</span></div>
-          <div class="kpi"><span class="rot">Passagens para humano</span><span class="val" data-m="handoffs">–</span><span class="sub">com resumo e prioridade</span></div>
-          <div class="kpi"><span class="rot">Latência média</span><span class="val" data-m="latencia_media_ms" data-fmt="ms">–</span><span class="sub">p95: <span data-m="latencia_p95_ms" data-fmt="ms">–</span></span></div>
-          <div class="kpi"><span class="rot">Custo médio por resposta</span><span class="val" data-m="custo_medio_usd" data-fmt="usd">–</span><span class="sub">tokens de entrada, saída e cache</span></div>
-          <div class="kpi"><span class="rot">Guardrails acionados</span><span class="val" data-m="guardrails_acionados">–</span><span class="sub">PII, urgência, fora do escopo</span></div>
-          <div class="kpi"><span class="rot">Falhas do legado vistas pelo paciente</span><span class="val" data-m="legado_falhas_para_usuario">–</span><span class="sub">de <span data-m="legado_chamadas">–</span> chamadas</span></div>
+      <!-- AO VIVO -->
+      <section class="bloco" id="metricas" aria-labelledby="t-metricas">
+        <div class="bloco-cab">
+          <h2 id="t-metricas">Ao vivo, na demo pública</h2>
+          <p>Agregado dos eventos gravados a cada conversa. Atualiza sozinho.</p>
+        </div>
+
+        <div class="ao-vivo">
+          <div class="principal" title="Percentual de conversas em que não houve passagem para atendente humano. Não mede se o problema do paciente foi resolvido: uma conversa abandonada também conta. A qualidade da resolução é medida no Agent Score.">
+            <p class="rot">Conversas sem transferência para humano</p>
+            <p class="val-grande" data-m="resolvidas_sem_humano_pct" data-fmt="pct">–</p>
+            <p class="def">Conversas sem nenhuma passagem para atendente, sobre o total. Uma conversa abandonada também entra aqui, então isto não indica resolução. Quem mede resolução é o Agent Score, abaixo.</p>
+          </div>
+
+          <dl class="numeros">
+            <div><dt>Conversas</dt><dd data-m="conversas">–</dd><dd class="sub"><span data-m="mensagens">–</span> mensagens</dd></div>
+            <div><dt>Agendamentos feitos</dt><dd data-m="agendamentos">–</dd><dd class="sub">direto no sistema legado</dd></div>
+            <div><dt>Passagens para humano</dt><dd data-m="handoffs">–</dd><dd class="sub">com resumo e prioridade</dd></div>
+            <div><dt>Guardrails acionados</dt><dd data-m="guardrails_acionados">–</dd><dd class="sub">PII, urgência, fora do escopo</dd></div>
+            <div><dt>Latência média</dt><dd data-m="latencia_media_ms" data-fmt="ms">–</dd><dd class="sub">p95 <span data-m="latencia_p95_ms" data-fmt="ms">–</span></dd></div>
+            <div><dt>Custo médio por resposta</dt><dd data-m="custo_medio_usd" data-fmt="usd">–</dd><dd class="sub">tokens de entrada, saída e cache</dd></div>
+          </dl>
+        </div>
+
+        <div class="duas">
+          <section class="painel-sec" aria-labelledby="t-intencoes">
+            <h3 id="t-intencoes">Distribuição de intenções</h3>
+            <p class="desc">Classificação do agente roteador, com saída tipada, em todas as mensagens.</p>
+            <ul class="barras" id="intencoes"></ul>
+            <p class="vazio" id="intencoes-vazio" hidden>Ainda não há mensagens registradas. <a href="/#chat">Converse com a Serena</a> e as intenções aparecem aqui.</p>
+          </section>
+
+          <section class="painel-sec" aria-labelledby="t-legado">
+            <h3 id="t-legado">Resiliência do sistema legado</h3>
+            <p class="desc">O SISAG simulado responde XML latin-1, demora até 2,5 s e falha em cerca de 10% das chamadas.</p>
+            <dl class="resil">
+              <div><dt>Chamadas</dt><dd data-m="legado_chamadas">–</dd></div>
+              <div><dt>Retries absorvidos</dt><dd data-m="legado_retries">–</dd></div>
+              <div class="ruim"><dt>Falhas que chegaram ao paciente</dt><dd data-m="legado_falhas_para_usuario">–</dd></div>
+            </dl>
+            <ul class="lista-curta">
+              <li>Timeout por chamada e retry com backoff exponencial</li>
+              <li>Chave de idempotência no agendamento: retry nunca duplica consulta</li>
+              <li>XML convertido em modelos Pydantic na borda, no adapter</li>
+            </ul>
+          </section>
         </div>
       </section>
 
-      <div class="p-grade">
-        <section class="p-cartao c7" aria-labelledby="t-intencoes">
-          <h2 id="t-intencoes">Distribuição de intenções</h2>
-          <p class="desc">Classificação do agente roteador (saída tipada) em todas as mensagens.</p>
-          <ul class="barras" id="intencoes"></ul>
-          <p class="vazio" id="intencoes-vazio" hidden>Ainda não há mensagens registradas. Converse com a Serena na <a href="/#chat">página inicial</a>.</p>
-        </section>
+      <!-- AGENT SCORE -->
+      <section class="bloco" id="score" aria-labelledby="t-score">
+        <div class="bloco-cab">
+          <h2 id="t-score">Agent Score, v1 e v2</h2>
+          <p>Nota composta de 0 a 100 sobre um dataset fixo de conversas. Cada mudança de prompt ou modelo roda o dataset de novo antes de ir ao ar.</p>
+        </div>
+        <div id="score-conteudo" aria-live="polite">
+          <p class="vazio">Carregando resultados de avaliação.</p>
+        </div>
+      </section>
 
-        <section class="p-cartao c5" aria-labelledby="t-legado">
-          <h2 id="t-legado">Resiliência do sistema legado</h2>
-          <p class="desc">O SISAG simulado responde XML latin-1, demora até 2,5 s e falha em ~10% das chamadas (503, XML truncado, travamentos).</p>
-          <div class="resil">
-            <div><strong data-m="legado_chamadas">–</strong><span>chamadas</span></div>
-            <div><strong data-m="legado_retries">–</strong><span>retries absorvidos</span></div>
-            <div class="ruim"><strong data-m="legado_falhas_para_usuario">–</strong><span>falhas que chegaram ao paciente</span></div>
-          </div>
-          <ul class="lista-curta">
-            <li>Timeout por chamada e retry com backoff exponencial</li>
-            <li>Chave de idempotência no agendamento: retry nunca duplica consulta</li>
-            <li>XML convertido em modelos Pydantic na borda (adapter)</li>
-          </ul>
-        </section>
-
-        <section class="p-cartao c12" id="score" aria-labelledby="t-score">
-          <h2 id="t-score">Agent Score por versão</h2>
-          <p class="desc">Nota composta (0 a 100) do dataset de avaliação. Cada mudança de prompt ou modelo roda o dataset de novo antes de ir ao ar.</p>
-          <div id="score-conteudo">
-            <p class="vazio">Carregando resultados…</p>
-          </div>
-        </section>
-
-        <section class="p-cartao c8 arq" id="arquitetura" aria-labelledby="t-arq">
+      <!-- ARQUITETURA E MÉTODO -->
+      <section class="bloco" id="arquitetura" aria-labelledby="t-arq">
+        <div class="bloco-cab">
           <h2 id="t-arq">Arquitetura</h2>
-          <p class="desc">Um deploy na Vercel (páginas no CDN, FastAPI como função) e Postgres com pgvector no Supabase.</p>
-          <svg viewBox="10 30 810 292" role="img" aria-labelledby="arq-titulo arq-desc">
+          <p>Um deploy na Vercel, com as páginas no CDN e o FastAPI como função, e Postgres com pgvector no Supabase.</p>
+        </div>
+        <div class="arq-e-metodo">
+          <figure class="arq">
+            <svg viewBox="10 30 810 292" role="img" aria-labelledby="arq-titulo arq-desc">
             <title id="arq-titulo">Diagrama da arquitetura</title>
             <desc id="arq-desc">O web chat envia a mensagem para a API FastAPI na Vercel. Um guardrail mascara dados pessoais antes do roteador classificar a intenção. O roteador encaminha para o especialista de agendamento, que usa o adapter do sistema legado, para o especialista de cobertura, que consulta o manual via RAG em pgvector, ou para a passagem a um humano, que gera um ticket. Mensagens, eventos e métricas ficam no Postgres; traces vão para o Logfire.</desc>
-            <defs><marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5f8a6b"/></marker></defs>
+            <defs><marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ponta-seta" d="M0 0 10 5 0 10z"/></marker></defs>
 
             <path class="seta" d="M150 66H178"/>
             <path class="seta" d="M310 66H338"/>
@@ -116,39 +135,40 @@
             <path class="seta trac" d="M260 92V148"/>
             <text class="rot-seta" x="300" y="138" text-anchor="start">traces</text>
 
-            <g class="no"><rect x="20" y="40" width="130" height="52" rx="10"/><text x="85" y="62">Web chat</text><text class="s" x="85" y="78">landing · CDN</text></g>
+            <g class="no"><rect x="20" y="40" width="130" height="52" rx="10"/><text x="85" y="62">Web chat</text><text class="s" x="85" y="78">landing, CDN</text></g>
             <g class="no forte"><rect x="180" y="40" width="130" height="52" rx="10"/><text x="245" y="62">FastAPI</text><text class="s" x="245" y="78">Vercel Function</text></g>
             <g class="no"><rect x="340" y="40" width="130" height="52" rx="10"/><text x="405" y="62">Guardrail PII</text><text class="s" x="405" y="78">mascara dados pessoais</text></g>
-            <g class="no forte"><rect x="500" y="40" width="150" height="52" rx="10"/><text x="575" y="62">Roteador</text><text class="s" x="575" y="78">Haiku · saída tipada</text></g>
+            <g class="no forte"><rect x="500" y="40" width="150" height="52" rx="10"/><text x="575" y="62">Roteador</text><text class="s" x="575" y="78">Haiku, saída tipada</text></g>
 
-            <g class="no"><rect x="360" y="150" width="130" height="52" rx="10"/><text x="425" y="172">Agendamento</text><text class="s" x="425" y="188">Sonnet · tools</text></g>
-            <g class="no"><rect x="520" y="150" width="130" height="52" rx="10"/><text x="585" y="172">Cobertura</text><text class="s" x="585" y="188">Sonnet · cita o manual</text></g>
+            <g class="no"><rect x="360" y="150" width="130" height="52" rx="10"/><text x="425" y="172">Agendamento</text><text class="s" x="425" y="188">Haiku 5.5, tools</text></g>
+            <g class="no"><rect x="520" y="150" width="130" height="52" rx="10"/><text x="585" y="172">Cobertura</text><text class="s" x="585" y="188">Haiku 5.5, cita o manual</text></g>
             <g class="no"><rect x="680" y="150" width="130" height="52" rx="10"/><text x="745" y="172">Handoff</text><text class="s" x="745" y="188">resumo + prioridade</text></g>
 
-            <g class="no dado"><rect x="20" y="150" width="130" height="52" rx="10"/><text x="85" y="172">Postgres</text><text class="s" x="85" y="188">memória · eventos</text></g>
+            <g class="no dado"><rect x="20" y="150" width="130" height="52" rx="10"/><text x="85" y="172">Postgres</text><text class="s" x="85" y="188">memória, eventos</text></g>
             <g class="no dado"><rect x="195" y="150" width="130" height="52" rx="10"/><text x="260" y="172">Logfire</text><text class="s" x="260" y="188">tracing OpenTelemetry</text></g>
 
-            <g class="no"><rect x="360" y="260" width="130" height="52" rx="10"/><text x="425" y="282">Adapter</text><text class="s" x="425" y="298">retry · idempotência</text></g>
-            <g class="no legado"><rect x="180" y="260" width="130" height="52" rx="10"/><text x="245" y="282">SISAG (legado)</text><text class="s" x="245" y="298">XML latin-1 · instável</text></g>
+            <g class="no"><rect x="360" y="260" width="130" height="52" rx="10"/><text x="425" y="282">Adapter</text><text class="s" x="425" y="298">retry, idempotência</text></g>
+            <g class="no legado"><rect x="180" y="260" width="130" height="52" rx="10"/><text x="245" y="282">SISAG (legado)</text><text class="s" x="245" y="298">XML latin-1, instável</text></g>
             <g class="no dado"><rect x="520" y="260" width="130" height="52" rx="10"/><text x="585" y="282">RAG do manual</text><text class="s" x="585" y="298">pgvector</text></g>
             <g class="no"><rect x="680" y="260" width="130" height="52" rx="10"/><text x="745" y="282">Ticket</text><text class="s" x="745" y="298">fila do atendente</text></g>
           </svg>
-        </section>
-
-        <section class="p-cartao c4 medido" aria-labelledby="t-medido">
-          <h2 id="t-medido">Como foi medido</h2>
-          <dl>
-            <div><dt>Métricas ao vivo</dt><dd>Cada etapa grava um evento tipado no Postgres (intenção, tool, handoff, erro do legado). O painel agrega esses eventos em <code>/api/metricas</code>.</dd></div>
-            <div><dt>Conversas sem transferência para humano</dt><dd>Conversas sem nenhum evento de passagem para atendente, divididas pelo total de conversas. <strong>Não é taxa de resolução</strong>: uma conversa abandonada ou mal respondida também entra aqui. Se o paciente saiu atendido é o que o Agent Score mede (resolução avaliada no dataset, com juiz).</dd></div>
-            <div><dt>Agent Score</dt><dd>Dataset fixo de conversas com resultado esperado, avaliado com pydantic-evals: acerto de intenção, tool correta, fidelidade ao manual (LLM como juiz) e segurança.</dd></div>
-            <div><dt>Privacidade</dt><dd>Nenhuma métrica guarda dado pessoal: o texto é mascarado antes de ir ao modelo e ao banco.</dd></div>
-          </dl>
-        </section>
-      </div>
+          </figure>
+          <section class="medido" aria-labelledby="t-medido">
+            <h3 id="t-medido">Como foi medido</h3>
+            <dl>
+              <div><dt>Métricas ao vivo</dt><dd>Cada etapa grava um evento tipado no Postgres (intenção, tool, handoff, erro do legado). O painel agrega esses eventos em <code>/api/metricas</code>.</dd></div>
+              <div><dt>Conversas sem transferência para humano</dt><dd>Conversas sem nenhum evento de passagem para atendente, divididas pelo total de conversas. <strong>Não é taxa de resolução</strong>: uma conversa abandonada ou mal respondida também entra aqui. Se o paciente saiu atendido é o que o Agent Score mede (resolução avaliada no dataset, com juiz).</dd></div>
+              <div><dt>Agent Score</dt><dd>Dataset fixo de conversas com resultado esperado, avaliado com pydantic-evals em seis categorias ponderadas: resolução, fundamentação no manual (LLM como juiz), segurança, intenção, handoff e eficiência.</dd></div>
+              <div><dt>Privacidade</dt><dd>Nenhuma métrica guarda dado pessoal: o texto é mascarado antes de ir ao modelo e ao banco.</dd></div>
+            </dl>
+          </section>
+        </div>
+      </section>
 
       <p class="p-rodape">Projeto de portfólio: empresa e dados fictícios. <a href="/">Voltar ao site</a></p>
     </div>
   </main>
+  <div class="dica-grafico" id="dica-grafico" role="tooltip" hidden></div>
   <script src="/assets/links.js" defer></script>
   <script src="/assets/painel.js" defer></script>
 </body>

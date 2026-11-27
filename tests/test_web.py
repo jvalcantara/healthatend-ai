@@ -530,3 +530,31 @@ def test_agent_score_ordem_cronologica_e_so_oficiais(tmp_path):
     _resultado(tmp_path, "pr.json", "pr-7", "2026-11-26T12:00:00-03:00", subset="tag:legado")
     r = mod_score.carregar_agent_score(tmp_path)
     assert [v.nome for v in r.versoes] == ["v1", "v2", "v10"]
+
+
+def test_agent_score_repassa_custo_latencia_e_modelos(tmp_path):
+    import json
+
+    from app.web.agent_score import carregar_agent_score
+
+    (tmp_path / "v1.json").write_text(
+        json.dumps(
+            {
+                "schema": "healthatend.evals.resultado/1",
+                "versao": "v1",
+                "data": "2026-11-27T03:30:00",
+                "subset": "all",
+                "caos": False,
+                "agent_score": 93.0,
+                "sub_metricas": {"resolucao": 88.4},
+                "n_casos": 44,
+                "custo_medio_usd": 0.0241,
+                "latencia_p95_ms": 18038.0,
+                "modelos": {"especialista": "anthropic:claude-sonnet-5-5"},
+            }
+        )
+    )
+    v = carregar_agent_score(tmp_path).versoes[0]
+    assert v.custo_medio_usd == 0.0241
+    assert v.latencia_p95_ms == 18038.0
+    assert v.modelos["especialista"] == "anthropic:claude-sonnet-5-5"

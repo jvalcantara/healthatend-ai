@@ -107,7 +107,7 @@
       no = el("div", "handoff" + (alta ? " alta" : ""));
       no.setAttribute("role", "status");
       no.innerHTML =
-        '<strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>' +
+        '<strong><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>' +
         (alta ? "Prioridade máxima: um atendente vai falar com você agora" : "Um atendente vai continuar daqui") +
         '<span class="prio">Prioridade ' + (alta ? "alta" : "normal") + "</span></strong>" +
         "<p>Sua conversa foi encaminhada com um resumo, você não precisa repetir nada." +
@@ -208,7 +208,7 @@
         if (d.modo_demo) meta.push("modo demonstração");
         else if (d.agente) meta.push("agente: " + d.agente);
         if (d.latencia_ms) meta.push((d.latencia_ms / 1000).toFixed(1).replace(".", ",") + " s");
-        adicionar({ tipo: "serena", texto: d.texto, fontes: d.fontes || [], meta: meta.join(" · ") });
+        adicionar({ tipo: "serena", texto: d.texto, fontes: d.fontes || [], meta: meta.join(", ") });
         if (d.handoff) {
           adicionar({ tipo: "handoff", prioridade: d.handoff.prioridade, ticket: d.handoff.id });
         }

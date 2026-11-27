@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HealthAtend.AI · Atendimento que resolve, a qualquer hora</title>
+  <title>HealthAtend.AI | Atendimento que resolve, a qualquer hora</title>
   <meta name="description" content="Rede de clínicas no Triângulo Mineiro com a Serena, assistente virtual que agenda consultas e tira dúvidas do plano 24h. Projeto de portfólio, empresa fictícia.">
-  <meta name="theme-color" content="#2f5d4a">
+  <meta name="theme-color" content="#0f1e21">
+  <meta name="color-scheme" content="dark">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Spectral:ital,wght@0,300;0,400;1,300&display=swap">
   <link rel="stylesheet" href="/assets/base.css">
   <link rel="stylesheet" href="/assets/site.css">
   <link rel="stylesheet" href="/assets/chat.css">
@@ -19,19 +20,19 @@
 
   <div class="faixa-emergencia" role="note">
     <div class="container">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-      <span><strong>Emergência?</strong> Não use o chat. Ligue para o <strong>SAMU 192</strong> ou procure o pronto-atendimento mais próximo.</span>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      <span><strong>Emergência?</strong> Não use o chat. Ligue para o <a href="tel:192"><strong>SAMU 192</strong></a> ou procure o pronto-atendimento mais próximo.</span>
     </div>
   </div>
 
   <header class="topo" id="topo">
     <div class="container">
       <a class="marca" href="/" aria-label="HealthAtend.AI, página inicial">
-        <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#2F5D4A"/><path d="M32 14c-9 8-13 15-13 22a13 13 0 0 0 26 0c0-7-4-14-13-22z" fill="#CFE0D2"/><path d="M32 26v20M25 36h14" stroke="#2F5D4A" stroke-width="4" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#8CC4AE" stroke-width="3.5"/><circle cx="32" cy="32" r="8" fill="#E3BC6A"/></svg>
         <b class="nome">HealthAtend<em>.AI</em></b>
       </a>
       <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav" aria-label="Abrir menu">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>
       </button>
       <nav class="nav" id="nav" aria-label="Principal">
         <a href="#serena">Como a Serena ajuda</a>
@@ -45,134 +46,110 @@
   </header>
 
   <main id="conteudo">
-    <!-- HERO -->
+    <!-- HERO: a conversa é o produto; a auréola que respira é a Serena -->
     <section class="hero" aria-labelledby="titulo-hero">
       <div class="container">
-        <div>
-          <span class="selo"><span class="ponto" aria-hidden="true"></span> Serena online · 24 horas, todos os dias</span>
-          <h1 id="titulo-hero">Atendimento que <em>resolve</em>, a qualquer hora.</h1>
-          <p class="lead">Marque consultas, tire dúvidas do seu plano e fale com a nossa equipe quando precisar. Sem fila, sem espera, nas três unidades do Triângulo Mineiro.</p>
+        <div class="hero-texto">
+          <p class="status"><span class="ponto-vivo" aria-hidden="true"></span>Serena está online agora, 24 horas por dia</p>
+          <h1 id="titulo-hero">Atendimento que resolve, a&nbsp;qualquer hora.</h1>
+          <p class="lead">Marque consultas, tire dúvidas do seu plano e fale com a nossa equipe quando precisar. Sem fila e sem espera, nas três unidades do Triângulo Mineiro.</p>
           <div class="acoes">
-            <button class="btn btn-primario" type="button" data-abrir-chat>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
-              Conversar com a Serena
-            </button>
+            <button class="btn btn-primario" type="button" data-abrir-chat>Conversar com a Serena</button>
             <a class="btn btn-secundario" href="#planos">Conhecer os planos</a>
           </div>
-          <ul class="numeros" aria-label="A rede em números">
-            <li><strong>24h</strong><span>atendimento digital</span></li>
-            <li><strong>3</strong><span>unidades próprias</span></li>
-            <li><strong>7</strong><span>especialidades</span></li>
-          </ul>
         </div>
 
-        <div class="demo-card" aria-hidden="true">
-          <header>
-            <div class="avatar">S</div>
-            <div><strong>Serena</strong><small>Assistente virtual HealthAtend.AI</small></div>
-          </header>
-          <div class="bolha-demo eu">Quanto tempo de carência para ressonância?</div>
-          <div class="bolha-demo ela">Para exames de alta complexidade, como tomografia e ressonância, a carência é de <b>180 dias</b> a partir da adesão, e é preciso autorização prévia (analisada em até 3 dias úteis).<span class="fonte-demo">Fonte: Manual do beneficiário · 3. Carências</span></div>
-          <div class="bolha-demo eu">Quero marcar cardiologia em Monte Carmelo</div>
-          <div class="bolha-demo ela">Claro! Me informe sua carteirinha (VS-000000000) e a data de nascimento para eu buscar os horários.</div>
-          <div class="flutua a"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4a7357" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg><span>Consulta <b>confirmada</b></span></div>
-          <div class="flutua b"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4a7357" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Dados <b>protegidos</b> (LGPD)</span></div>
-        </div>
+        <figure class="hero-conversa" aria-label="Exemplo de conversa com a Serena">
+          <div class="aureola halo" aria-hidden="true"><span class="nucleo"></span></div>
+          <div class="transcricao">
+            <p class="fala eu"><span class="quem">Você</span>Quanto tempo de carência para ressonância?</p>
+            <p class="fala ela"><span class="quem">Serena</span>Para exames de alta complexidade, como tomografia e ressonância, são <b>180 dias</b> a partir da adesão, com autorização prévia analisada em até 3 dias úteis.</p>
+            <p class="citacao">Fonte: Manual do beneficiário, seção 3, Carências</p>
+          </div>
+        </figure>
       </div>
     </section>
 
     <!-- COMO A SERENA AJUDA -->
-    <section class="secao alt" id="serena" aria-labelledby="titulo-serena">
+    <section class="secao" id="serena" aria-labelledby="titulo-serena">
       <div class="container">
         <div class="cabeca">
-          <span class="rotulo">Conheça a Serena</span>
           <h2 id="titulo-serena">Uma assistente que faz, não só responde</h2>
           <p>A Serena acessa a agenda das clínicas e o manual do beneficiário para resolver o seu pedido do início ao fim. Quando o assunto pede uma pessoa, ela passa a conversa adiante com tudo já explicado.</p>
         </div>
-        <div class="grade g4">
-          <article class="cartao">
-            <div class="icone" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M9 15l2 2 4-4"/></svg></div>
+        <ul class="capacidades">
+          <li>
             <h3>Agenda de verdade</h3>
             <p>Busca horários livres, marca, remarca e cancela consultas direto no sistema da clínica, sempre confirmando com você antes.</p>
-          </article>
-          <article class="cartao">
-            <div class="icone" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M8 7h8M8 11h6"/></svg></div>
+          </li>
+          <li>
             <h3>Respostas com fonte</h3>
             <p>Coberturas, carências e reembolso explicados a partir do manual do plano, com a seção citada. Se não souber, ela diz.</p>
-          </article>
-          <article class="cartao">
-            <div class="icone" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 11l2 2 4-4"/></svg></div>
+          </li>
+          <li>
             <h3>Humano quando importa</h3>
             <p>Reclamações, casos complexos ou sinais de urgência vão para a equipe com prioridade e um resumo pronto. Você não repete nada.</p>
-          </article>
-          <article class="cartao">
-            <div class="icone" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+          </li>
+          <li>
             <h3>Privacidade por padrão</h3>
             <p>CPF, telefone e outros dados pessoais são mascarados antes de qualquer processamento pela IA. Tudo conforme a LGPD.</p>
-          </article>
-        </div>
+          </li>
+        </ul>
       </div>
     </section>
 
-    <!-- UNIDADES -->
+    <!-- UNIDADES E ESPECIALIDADES -->
     <section class="secao" id="unidades" aria-labelledby="titulo-unidades">
       <div class="container">
         <div class="cabeca">
-          <span class="rotulo">Onde estamos</span>
           <h2 id="titulo-unidades">Três unidades no Triângulo Mineiro</h2>
           <p>Você pode ser atendido em qualquer unidade, independentemente de onde contratou o plano.</p>
         </div>
-        <div class="grade g3">
-          <article class="cartao unidade">
-            <span class="cidade">Uberlândia</span>
-            <h3>Unidade Centro</h3>
-            <address>Av. das Palmeiras, 1200 · Centro</address>
-            <ul aria-label="Especialidades na Unidade Centro">
-              <li class="tag">Clínica Geral</li><li class="tag">Pediatria</li><li class="tag">Ginecologia</li><li class="tag">Ortopedia</li><li class="tag">Odontologia</li>
-            </ul>
-          </article>
-          <article class="cartao unidade">
-            <span class="cidade">Uberlândia</span>
-            <h3>Unidade Santa Mônica</h3>
-            <address>Rua dos Ipês, 455 · Santa Mônica</address>
-            <ul aria-label="Especialidades na Unidade Santa Mônica">
-              <li class="tag">Clínica Geral</li><li class="tag">Cardiologia</li><li class="tag">Ginecologia</li><li class="tag">Dermatologia</li><li class="tag">Odontologia</li>
-            </ul>
-          </article>
-          <article class="cartao unidade">
-            <span class="cidade">Monte Carmelo</span>
-            <h3>Unidade Monte Carmelo</h3>
-            <address>Praça da Matriz, 88 · Centro</address>
-            <ul aria-label="Especialidades na Unidade Monte Carmelo">
-              <li class="tag">Cardiologia</li><li class="tag">Pediatria</li><li class="tag">Dermatologia</li><li class="tag">Ortopedia</li>
-            </ul>
-          </article>
-        </div>
-        <div class="horarios">
-          <span><strong>Recepção:</strong> seg. a sex., 7h às 19h · sáb., 7h às 12h</span>
-          <span><strong>Central telefônica:</strong> seg. a sáb., 7h às 21h</span>
-          <span><strong>Serena (chat):</strong> 24 horas, todos os dias</span>
-        </div>
-      </div>
-    </section>
 
-    <!-- ESPECIALIDADES -->
-    <section class="secao alt" id="especialidades" aria-labelledby="titulo-esp">
-      <div class="container">
-        <div class="cabeca">
-          <span class="rotulo">Cuidado completo</span>
-          <h2 id="titulo-esp">Especialidades da rede</h2>
-          <p>Consultas sem necessidade de encaminhamento, em todas as especialidades.</p>
-        </div>
-        <ul class="especialidades">
-          <li><span class="icone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3v6a6 6 0 0 0 12 0V3M12 15v2a4 4 0 0 0 8 0v-3"/><circle cx="20" cy="12" r="2"/></svg></span><div><strong>Clínica Geral</strong><small>Centro · Santa Mônica</small></div></li>
-          <li><span class="icone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/><path d="M3 12h5l2-3 3 6 2-3h6"/></svg></span><div><strong>Cardiologia</strong><small>Santa Mônica · Monte Carmelo</small></div></li>
-          <li><span class="icone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M10 7h.01M14 7h.01M10 10a3 3 0 0 0 4 0M7 21v-2a5 5 0 0 1 10 0v2"/></svg></span><div><strong>Pediatria</strong><small>Centro · Monte Carmelo</small></div></li>
-          <li><span class="icone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="9" r="6"/><path d="M12 15v7M9 19h6"/></svg></span><div><strong>Ginecologia</strong><small>Centro · Santa Mônica</small></div></li>
-          <li><span class="icone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="9" r="1.2"/><circle cx="13" cy="15" r="1"/></svg></span><div><strong>Dermatologia</strong><small>Santa Mônica · Monte Carmelo</small></div></li>
-          <li><span class="icone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3a2 2 0 0 0-2 3l4 4-4 8a2 2 0 1 0 3 2l4-7 4 4a2 2 0 1 0 3-3"/></svg></span><div><strong>Ortopedia</strong><small>Centro · Monte Carmelo</small></div></li>
-          <li><span class="icone" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5c-2-2-6-2-7 1-1 2 0 5 1 8 .5 2 1 6 2.5 6S10 15 12 15s2 5 3.5 5S17.5 16 18 14c1-3 2-6 1-8-1-3-5-3-7-1z"/></svg></span><div><strong>Odontologia</strong><small>Centro · Santa Mônica · com Odonto+</small></div></li>
+        <ul class="unidades">
+          <li>
+            <h3>Centro</h3>
+            <p class="cidade">Uberlândia</p>
+            <address>Av. das Palmeiras, 1200, Centro</address>
+          </li>
+          <li>
+            <h3>Santa Mônica</h3>
+            <p class="cidade">Uberlândia</p>
+            <address>Rua dos Ipês, 455, Santa Mônica</address>
+          </li>
+          <li>
+            <h3>Monte Carmelo</h3>
+            <p class="cidade">Monte Carmelo</p>
+            <address>Praça da Matriz, 88, Centro</address>
+          </li>
         </ul>
+
+        <div class="especialidades" id="especialidades">
+          <table>
+            <caption>
+              <span class="cap-titulo">Especialidades da rede</span>
+              <span class="cap-texto">Consultas sem necessidade de encaminhamento, em todas as especialidades.</span>
+            </caption>
+            <thead>
+              <tr><th scope="col">Especialidade</th><th scope="col">Centro</th><th scope="col">Santa Mônica</th><th scope="col">Monte Carmelo</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Clínica Geral</th><td><span class="tem">Atende</span></td><td><span class="tem">Atende</span></td><td><span class="nao-tem">Não atende</span></td></tr>
+              <tr><th scope="row">Cardiologia</th><td><span class="nao-tem">Não atende</span></td><td><span class="tem">Atende</span></td><td><span class="tem">Atende</span></td></tr>
+              <tr><th scope="row">Pediatria</th><td><span class="tem">Atende</span></td><td><span class="nao-tem">Não atende</span></td><td><span class="tem">Atende</span></td></tr>
+              <tr><th scope="row">Ginecologia</th><td><span class="tem">Atende</span></td><td><span class="tem">Atende</span></td><td><span class="nao-tem">Não atende</span></td></tr>
+              <tr><th scope="row">Dermatologia</th><td><span class="nao-tem">Não atende</span></td><td><span class="tem">Atende</span></td><td><span class="tem">Atende</span></td></tr>
+              <tr><th scope="row">Ortopedia</th><td><span class="tem">Atende</span></td><td><span class="nao-tem">Não atende</span></td><td><span class="tem">Atende</span></td></tr>
+              <tr><th scope="row">Odontologia <small>com Odonto+</small></th><td><span class="tem">Atende</span></td><td><span class="tem">Atende</span></td><td><span class="nao-tem">Não atende</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <dl class="horarios">
+          <div><dt>Recepção</dt><dd>Seg. a sex., 7h às 19h. Sáb., 7h às 12h</dd></div>
+          <div><dt>Central telefônica</dt><dd>Seg. a sáb., 7h às 21h</dd></div>
+          <div><dt>Serena, no chat</dt><dd>24 horas, todos os dias</dd></div>
+        </dl>
         <p class="nota">Retorno com o mesmo médico em até 30 dias é gratuito. Máximo de duas consultas futuras por especialidade.</p>
       </div>
     </section>
@@ -181,15 +158,13 @@
     <section class="secao" id="planos" aria-labelledby="titulo-planos">
       <div class="container">
         <div class="cabeca">
-          <span class="rotulo">Planos</span>
           <h2 id="titulo-planos">Escolha o cuidado do seu jeito</h2>
           <p>Dois planos e um adicional odontológico. Os prazos de carência contam a partir da data de adesão.</p>
         </div>
         <div class="planos">
           <article class="plano" aria-labelledby="plano-essencial">
-            <span class="tipo">Ambulatorial</span>
             <h3 id="plano-essencial">Essencial</h3>
-            <p>Para consultas e exames do dia a dia.</p>
+            <p class="tipo">Ambulatorial. Para consultas e exames do dia a dia.</p>
             <ul>
               <li>Consultas eletivas em todas as especialidades</li>
               <li>Exames laboratoriais, raio-X, ultrassom e ECG</li>
@@ -198,38 +173,36 @@
               <li class="nao">Sem internação, cirurgias com internação ou parto</li>
               <li class="nao">Sem reembolso</li>
             </ul>
+            <p class="carencias-titulo">Carências</p>
             <dl class="carencias">
-              <dt class="titulo">Carências</dt>
-              <dt>Urgência e emergência</dt><dd>24 horas</dd>
-              <dt>Consultas e exames simples</dt><dd>30 dias</dd>
-              <dt>Alta complexidade</dt><dd>180 dias</dd>
+              <div><dt>Urgência e emergência</dt><dd>24 horas</dd></div>
+              <div><dt>Consultas e exames simples</dt><dd>30 dias</dd></div>
+              <div><dt>Alta complexidade</dt><dd>180 dias</dd></div>
             </dl>
           </article>
 
           <article class="plano destaque" aria-labelledby="plano-integral">
-            <span class="selo-destaque">Mais completo</span>
-            <span class="tipo">Ambulatorial + hospitalar com obstetrícia</span>
+            <p class="selo-destaque">Mais completo</p>
             <h3 id="plano-integral">Integral</h3>
-            <p>Tudo do Essencial, e mais:</p>
+            <p class="tipo">Ambulatorial e hospitalar com obstetrícia. Tudo do Essencial, e mais:</p>
             <ul>
               <li>Internações clínicas e cirúrgicas, UTI</li>
               <li>Parto e acompanhamento pré-natal</li>
-              <li>Tomografia, ressonância e cateterismo (com autorização prévia)</li>
+              <li>Tomografia, ressonância e cateterismo, com autorização prévia</li>
               <li>Acomodação em apartamento individual</li>
               <li>Reembolso fora da rede: até R$ 180 por consulta, 6 por ano</li>
             </ul>
+            <p class="carencias-titulo">Carências</p>
             <dl class="carencias">
-              <dt class="titulo">Carências</dt>
-              <dt>Consultas e exames simples</dt><dd>30 dias</dd>
-              <dt>Internações e cirurgias</dt><dd>180 dias</dd>
-              <dt>Parto a termo</dt><dd>300 dias</dd>
+              <div><dt>Consultas e exames simples</dt><dd>30 dias</dd></div>
+              <div><dt>Internações e cirurgias</dt><dd>180 dias</dd></div>
+              <div><dt>Parto a termo</dt><dd>300 dias</dd></div>
             </dl>
           </article>
 
           <article class="plano" aria-labelledby="plano-odonto">
-            <span class="tipo">Adicional para qualquer plano</span>
             <h3 id="plano-odonto">Odonto+</h3>
-            <p>Saúde bucal sem complicação.</p>
+            <p class="tipo">Adicional para qualquer plano. Saúde bucal sem complicação.</p>
             <ul>
               <li>Consultas odontológicas e radiografias</li>
               <li>Limpeza (profilaxia) duas vezes por ano</li>
@@ -237,10 +210,10 @@
               <li>Tratamento de canal</li>
               <li class="nao">Sem próteses, implantes, clareamento ou aparelho</li>
             </ul>
+            <p class="carencias-titulo">Carências</p>
             <dl class="carencias">
-              <dt class="titulo">Carências</dt>
-              <dt>Consultas, limpeza e restaurações</dt><dd>30 dias</dd>
-              <dt>Canal e extrações</dt><dd>90 dias</dd>
+              <div><dt>Consultas, limpeza e restaurações</dt><dd>30 dias</dd></div>
+              <div><dt>Canal e extrações</dt><dd>90 dias</dd></div>
             </dl>
           </article>
         </div>
@@ -249,20 +222,20 @@
     </section>
 
     <!-- TESTAR -->
-    <section class="secao sem-topo" id="testar" aria-labelledby="titulo-testar">
+    <section class="secao" id="testar" aria-labelledby="titulo-testar">
       <div class="container">
         <div class="teste">
           <div>
             <h2 id="titulo-testar">Experimente a Serena agora</h2>
-            <p>Esta é uma demonstração com dados fictícios. Use a beneficiária de teste ao lado para marcar uma consulta de verdade no sistema simulado da clínica, ou pergunte qualquer coisa sobre os planos.</p>
+            <p>Esta é uma demonstração com dados fictícios. Use a beneficiária de teste para marcar uma consulta no sistema simulado da clínica, ou pergunte qualquer coisa sobre os planos.</p>
             <button class="btn btn-primario" type="button" data-abrir-chat>Abrir o chat</button>
           </div>
           <div class="credencial">
-            <strong>Beneficiária de teste (fictícia)</strong>
+            <p class="cred-titulo">Beneficiária de teste (fictícia)</p>
             <dl>
-              <dt>Carteirinha</dt><dd>VS-410727955</dd>
-              <dt>Nascimento</dt><dd>07/06/1974</dd>
-              <dt>Plano</dt><dd>Essencial</dd>
+              <div><dt>Carteirinha</dt><dd>VS-410727955</dd></div>
+              <div><dt>Nascimento</dt><dd>07/06/1974</dd></div>
+              <div><dt>Plano</dt><dd>Essencial</dd></div>
             </dl>
           </div>
         </div>
@@ -272,25 +245,25 @@
 
   <footer class="rodape">
     <div class="container">
-      <div>
+      <div class="rodape-marca">
         <a class="marca" href="/" aria-label="HealthAtend.AI, página inicial">
-          <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#4A7357"/><path d="M32 14c-9 8-13 15-13 22a13 13 0 0 0 26 0c0-7-4-14-13-22z" fill="#CFE0D2"/><path d="M32 26v20M25 36h14" stroke="#2F5D4A" stroke-width="4" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#8CC4AE" stroke-width="3.5"/><circle cx="32" cy="32" r="8" fill="#E3BC6A"/></svg>
           <b class="nome">HealthAtend<em>.AI</em></b>
         </a>
-        <p class="rodape-desc">Rede de clínicas no Triângulo Mineiro com atendimento digital 24 horas pela Serena.</p>
+        <p>Rede de clínicas no Triângulo Mineiro com atendimento digital 24 horas pela Serena.</p>
       </div>
       <div>
-        <h4>Atendimento</h4>
+        <h2 class="rodape-titulo">Atendimento</h2>
         <ul>
           <li>Chat: 24 horas</li>
           <li>Central: seg. a sáb., 7h às 21h</li>
-          <li>Emergência: SAMU 192</li>
+          <li>Emergência: <a href="tel:192">SAMU 192</a></li>
         </ul>
       </div>
       <div>
-        <h4>Projeto</h4>
+        <h2 class="rodape-titulo">Projeto</h2>
         <ul>
-          <li><a href="/painel">Painel técnico (métricas ao vivo)</a></li>
+          <li><a href="/painel">Painel técnico, métricas ao vivo</a></li>
           <!-- TROCAR: link do GitHub (e do vídeo) em /assets/links.js, único ponto de configuração -->
           <li hidden><a data-link="repo" href="#" rel="noopener">Código no GitHub</a></li>
           <li hidden><a data-link="video" href="#" rel="noopener">Vídeo da demonstração</a></li>
@@ -298,38 +271,37 @@
         </ul>
       </div>
       <div class="aviso">
-        <span><strong>Projeto de portfólio: empresa e dados fictícios.</strong> Nenhuma informação aqui corresponde a uma operadora real.</span>
-        <span>A Serena não faz triagem clínica nem diagnóstico.</span>
+        <p><strong>Projeto de portfólio: empresa e dados fictícios.</strong> Nenhuma informação aqui corresponde a uma operadora real.</p>
+        <p>A Serena não faz triagem clínica nem diagnóstico.</p>
       </div>
     </div>
   </footer>
 
   <!-- CHAT FLUTUANTE -->
   <button class="serena-lancador" type="button" id="serena-lancador" aria-expanded="false" aria-controls="serena-janela">
-    <span class="pulso" aria-hidden="true"></span>
-    <span class="avatar" aria-hidden="true">S</span>
+    <span class="aureola avatar" aria-hidden="true"><span class="nucleo"></span></span>
     Fale com a Serena
   </button>
 
   <section class="serena-janela" id="serena-janela" role="dialog" aria-modal="false" aria-labelledby="serena-titulo" hidden>
     <div class="serena-cab">
-      <div class="avatar" aria-hidden="true">S</div>
+      <span class="avatar" aria-hidden="true"><span class="nucleo"></span></span>
       <div>
         <h2 id="serena-titulo">Serena</h2>
-        <p>Assistente virtual · online</p>
+        <p>Assistente virtual, online</p>
       </div>
       <div class="acoes-cab">
         <button type="button" id="serena-nova" aria-label="Começar nova conversa" title="Nova conversa">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
         </button>
         <button type="button" id="serena-fechar" aria-label="Fechar chat" title="Fechar">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
     </div>
     <div class="serena-aviso" role="note">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="10"/></svg>
-      <span><strong>Não use para emergências:</strong> ligue 192 (SAMU).</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="10"/></svg>
+      <span><strong>Não use para emergências:</strong> ligue <a href="tel:192">192</a> (SAMU).</span>
     </div>
     <div class="serena-msgs" id="serena-msgs" role="log" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="Mensagens da conversa"></div>
     <div class="serena-sugestoes" id="serena-sugestoes" aria-label="Sugestões rápidas">
@@ -340,12 +312,12 @@
     <p class="serena-dica">Para testar, use a carteirinha <code>VS-410727955</code>, nascimento <code>07/06/1974</code>.</p>
     <form class="serena-form" id="serena-form">
       <label for="serena-texto" class="sr-only">Escreva sua mensagem</label>
-      <textarea id="serena-texto" rows="1" maxlength="1000" placeholder="Escreva sua mensagem…" autocomplete="off"></textarea>
+      <textarea id="serena-texto" rows="1" maxlength="1000" placeholder="Escreva sua mensagem" autocomplete="off"></textarea>
       <button type="submit" id="serena-enviar" aria-label="Enviar mensagem">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
       </button>
     </form>
-    <p class="serena-rodape">Demonstração com dados fictícios · <a href="/painel">ver painel técnico</a></p>
+    <p class="serena-rodape">Demonstração com dados fictícios. <a href="/painel">Ver painel técnico</a></p>
   </section>
 
   <script src="/assets/links.js" defer></script>

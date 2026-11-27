@@ -104,7 +104,16 @@ def _normalizar(obj: dict, arquivo: str) -> VersaoScore | None:
         sub_metricas=sub,
         n_casos=n if isinstance(n, int) else None,
         arquivo=arquivo,
+        custo_medio_usd=_numero(obj.get("custo_medio_usd")),
+        latencia_p95_ms=_numero(obj.get("latencia_p95_ms")),
+        modelos={str(k): str(v) for k, v in m.items()}
+        if isinstance(m := obj.get("modelos"), dict)
+        else {},
     )
+
+
+def _numero(v: object) -> float | None:
+    return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
 
 
 def carregar_agent_score(diretorio: Path | None = None) -> AgentScore:

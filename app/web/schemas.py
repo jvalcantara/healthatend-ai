@@ -94,6 +94,9 @@ class VersaoScore(BaseModel):
     sub_metricas: dict[str, float] = Field(default_factory=dict)
     n_casos: int | None = None
     arquivo: str | None = None
+    custo_medio_usd: float | None = None
+    latencia_p95_ms: float | None = None
+    modelos: dict[str, str] = Field(default_factory=dict)
 
 
 class AgentScore(BaseModel):
