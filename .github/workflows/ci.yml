@@ -28,7 +28,7 @@ jobs:
         env:
           PGPASSWORD: atende
         run: |
-          for db in atende_infra atende_ctx atende_atend atende_web atende_evals; do
+          for db in atende_infra atende_ctx atende_atend atende_web atende_evals atende_lg; do
             psql -h localhost -U atende -d atende -c "CREATE DATABASE $db;"
             psql -h localhost -U atende -d $db -c "CREATE EXTENSION IF NOT EXISTS vector;"
           done

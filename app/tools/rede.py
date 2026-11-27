@@ -64,3 +64,9 @@ def resolver_unidade(texto: str) -> str | None:
         if t == cod.lower() or t in normalizar(u["nome"]) or normalizar(u["nome"]).endswith(t):
             return cod
     return None
+
+
+def medico(cod: str) -> dict | None:
+    """Médico do catálogo pelo código (ex.: "M002"): especialidade, unidade, turno."""
+    cod = cod.strip().upper()
+    return next((m for m in rede()["medicos"] if m["cod"] == cod), None)

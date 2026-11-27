@@ -8,7 +8,7 @@
 [![Painel técnico](https://img.shields.io/badge/painel-Agent%20Score%20v1%20vs%20v2-E3BC6A?style=flat-square)](https://healthatend-ai.vercel.app/painel)
 [![CI](https://github.com/jvalcantara/healthatend-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/jvalcantara/healthatend-ai/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-351%20passando-8CC4AE?style=flat-square)
+![Testes](https://img.shields.io/badge/testes-372%20passando-8CC4AE?style=flat-square)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-A9BAB4?style=flat-square)](LICENSE)
 
 <img src="docs/img/landing.jpg" alt="Página inicial da HealthAtend.AI em modo escuro, com a Serena respondendo uma dúvida sobre carência" width="900">
@@ -121,6 +121,34 @@ flowchart LR
 - **CAG vs RAG por critério.** Regras curtas e estáveis vão inteiras no prompt (com cache). O manual longo vai para busca híbrida: vetorial e full-text em português, fundidas por RRF. O critério está em [`app/context/cag.py`](app/context/cag.py).
 - **Modelo certo para cada tarefa e medido.** A escolha de modelo é uma variável de ambiente, e a troca só vai ao ar com o Agent Score na mão.
 
+## MCP
+
+`app/mcp_server.py` expõe as ferramentas da Serena via [MCP](https://modelcontextprotocol.io) (SDK oficial, stdio), para qualquer cliente: Claude Desktop, Claude Code e outros agentes. São 8 ferramentas: buscar horários, identificar paciente, propor e confirmar agendamento, listar, cancelar, consultar o manual e métricas. Também expõe as regras de atendimento como resource. As ferramentas vêm de um núcleo único (`app/ferramentas/`) que reusa o adapter do legado, o RAG e as travas: identidade em toda chamada, proposta antes de confirmar, protocolo idempotente e aviso de menos de 24h. Configuração e exemplo em [`docs/MCP.md`](docs/MCP.md).
+
+```bash
+make mcp    # uv run python -m app.mcp_server
+```
+
+## Dois orquestradores, mesmo contrato
+
+`app/orquestradores/langgraph_serena.py` implementa o mesmo `ServicoAtendimento.responder` num `StateGraph` explícito. Ele reusa o mascaramento de PII, os guardrails determinísticos, o handoff e os eventos do painel. Emergência e injection não chamam o LLM em nenhum dos dois.
+
+Por que LangGraph aqui, e não em tudo:
+- **`interrupt()` como human-in-the-loop.** Antes de agendar, ou de cancelar com menos de 24h, o grafo para mostrando a proposta. A próxima mensagem do paciente retoma com `Command(resume=...)`: "sim" efetiva, qualquer outra coisa descarta. O LLM não tem uma tool de confirmar: efetivar é uma aresta do grafo.
+- **Checkpointer.** O estado fica salvo por `thread_id = conversa_id`: em memória nos testes e com `AsyncPostgresSaver` quando `STORAGE=postgres`. O grafo pausado sobrevive a uma instância serverless nova. O checkpoint só guarda texto mascarado; o cofre de PII continua no `Repositorio`, cifrado.
+
+Produção continua no Pydantic AI. `mcp`, `langgraph` e `langchain-anthropic` estão no extra `frameworks` (e no grupo `dev`), nunca nas dependências principais, e a Vercel não os instala. Um teste garante que `app/main.py` importa sem eles.
+
+Para comparar os dois no mesmo dataset:
+
+```bash
+make evals-barato              # smoke (10 casos), sem juiz LLM: ~US$ 0,05 por rodada (Haiku 5.5)
+make evals-barato O=langgraph  # mesmo subset no LangGraph; o JSON grava "orquestrador"
+make comparar A=tmp/barato B=tmp/barato-langgraph
+```
+
+Execuções com `--orquestrador langgraph` vão sempre para `evals/results/tmp/` e não entram no painel como versão.
+
 ## Outros números
 
 ### Resiliência do legado (legado falhando em 20% das chamadas)
@@ -146,11 +174,12 @@ O que mais rendeu foi traduzir a linguagem do paciente para a do manual ("exame 
 | Camada | Tecnologias |
 |---|---|
 | **Agentes e LLM** | Pydantic AI (multiagente, saída tipada, tools com `RunContext`), Claude Haiku 5.5 / Sonnet 5.5 (Anthropic), prompt caching |
+| **Interoperabilidade** | MCP (SDK oficial `mcp`, stdio), LangGraph (`StateGraph`, `interrupt`, checkpointer Postgres), LangChain (`ChatAnthropic`, tools) |
 | **Contexto** | RAG híbrido (pgvector + full-text `portuguese` + Reciprocal Rank Fusion), CAG, embeddings por hashing / Voyage AI |
 | **Backend** | Python 3.13, FastAPI, Pydantic v2, pydantic-settings, httpx, asyncpg |
 | **Dados** | PostgreSQL 16 + pgvector (Supabase em produção), RLS, migrações SQL idempotentes |
 | **Segurança e LGPD** | Mascaramento de PII, cofre cifrado com Fernet (cryptography), retenção via cron, defusedxml, rate limit por IP |
-| **Qualidade** | pydantic-evals, LLM-as-judge, simulador de pacientes, Agent Score, pytest (351 testes), ruff |
+| **Qualidade** | pydantic-evals, LLM-as-judge, simulador de pacientes, Agent Score, pytest (372 testes), ruff |
 | **Observabilidade** | Logfire (OpenTelemetry), eventos tipados, painel próprio |
 | **Infra e deploy** | Vercel (Functions + CDN, região gru1, cron), Supabase, GitHub Actions (CI com Postgres, evals em PR, workflows manuais), Docker Compose, uv |
 | **Front-end** | HTML, CSS e JavaScript puros, gráficos em SVG próprio, dark mode, acessibilidade (AA, teclado, `prefers-reduced-motion`) |
@@ -159,7 +188,7 @@ O que mais rendeu foi traduzir a linguagem do paciente para a do manual ("exame 
 
 ```bash
 uv sync                       # dependências
-uv run pytest                 # 351 testes, sem LLM e sem rede
+uv run pytest                 # 372 testes, sem LLM e sem rede
 make dev                      # site em http://localhost:8000 (modo memória, sem banco)
 ```
 
@@ -175,6 +204,9 @@ app/
   atendimento.py      pipeline: PII → guardrails → roteador → especialista → saída → persistência
   agents/             roteador, especialistas, handoff, prompts, custos
   tools/              tools tipadas que falam com o legado e com o RAG
+  ferramentas/        núcleo de ferramentas sem sessão (MCP e LangGraph)
+  orquestradores/     Serena em LangGraph (interrupt + checkpointer), mesmo contrato
+  mcp_server.py       servidor MCP (stdio)
   guardrails/         emergência, prompt injection, PII, verificação de saída
   context/            chunking, embeddings, RAG híbrido, CAG
   adapters/legado.py  integração resiliente com o sistema legado

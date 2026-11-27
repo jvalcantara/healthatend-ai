@@ -1,4 +1,4 @@
-.PHONY: setup up down legado migrar ingerir test lint fmt evals evals-smoke comparar simulate dev
+.PHONY: setup up down legado migrar ingerir test lint fmt evals evals-smoke evals-barato comparar simulate dev mcp
 
 setup:            ## instala dependências
 	uv sync
@@ -35,8 +35,14 @@ evals:            ## Agent Score completo. Uso: make evals V=v1
 evals-smoke:      ## 10 casos baratos (o mesmo do CI)
 	uv run python -m evals.run --versao smoke --subset smoke --min-score 80 --bloquear-gate --saida evals/results/tmp/smoke.json
 
+evals-barato:     ## smoke sem juiz LLM (~US$ 0,05). Uso: make evals-barato O=langgraph
+	uv run python -m evals.run --versao barato --subset smoke --sem-juiz --orquestrador $(or $(O),pydantic)
+
 comparar:         ## Uso: make comparar A=v1 B=v2
 	uv run python -m evals.comparar evals/results/$(A).json evals/results/$(B).json
+
+mcp:              ## servidor MCP (stdio) com as ferramentas da Serena; ver docs/MCP.md
+	uv run python -m app.mcp_server
 
 dev:              ## roda o site local em http://localhost:8000
 	uv run uvicorn app.main:app --reload --port 8000

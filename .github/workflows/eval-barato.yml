@@ -1,0 +1,57 @@
+name: Eval barato
+
+# Rode pela aba Actions → "Eval barato" → Run workflow.
+# 10 casos smoke, sem juiz LLM (só verificações determinísticas), Haiku 5.5.
+# Custo estimado: ~US$ 0,05 por orquestrador. Não faz commit: o resultado
+# aparece no resumo do job e como artefato.
+# Requer o secret ANTHROPIC_API_KEY.
+
+on:
+  workflow_dispatch:
+    inputs:
+      orquestrador:
+        description: "pydantic, langgraph ou ambos"
+        required: true
+        default: "ambos"
+        type: choice
+        options: [ambos, pydantic, langgraph]
+
+permissions:
+  contents: read
+
+jobs:
+  avaliar:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked
+      - name: Rodar evals
+        run: |
+          mkdir -p evals/results/tmp
+          case "${{ inputs.orquestrador }}" in
+            ambos) lista="pydantic langgraph" ;;
+            *) lista="${{ inputs.orquestrador }}" ;;
+          esac
+          for o in $lista; do
+            uv run python -m evals.run --versao barato-$o --subset smoke --sem-juiz \
+              --orquestrador $o --saida evals/results/tmp/barato-$o.json
+          done
+      - name: Resumo
+        if: always()
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import glob, json
+          print("| orquestrador | Agent Score | custo médio/caso (US$) | p95 (ms) |")
+          print("|---|---|---|---|")
+          for f in sorted(glob.glob("evals/results/tmp/barato-*.json")):
+              d = json.load(open(f))
+              print(f"| {d.get('orquestrador')} | {d.get('agent_score')} | {d.get('custo_medio_usd')} | {d.get('latencia_p95_ms')} |")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-barato
+          path: evals/results/tmp/barato-*.json

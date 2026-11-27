@@ -16,6 +16,11 @@ from app.tools.comum import MSG_SEM_IDENTIDADE, carteirinha_real
 from app.tools.deps import DepsAtendimento, EstadoConversa, HorarioProposto
 
 MAX_HORARIOS = 6
+AVISO_OCORRENCIA = (
+    "AVISO: faltam menos de 24h. O cancelamento vai gerar uma ocorrência no cadastro "
+    "(3 ocorrências em 12 meses bloqueiam o agendamento digital por 60 dias). "
+    "Pergunte se o paciente quer cancelar mesmo assim."
+)
 
 
 class HorarioOfertado(BaseModel):
@@ -43,10 +48,20 @@ def protocolo_idempotente(
 _DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
 
+def descrever_horario(data_hora: datetime, medico: str, unidade: str) -> str:
+    """'12/03/2026 (qui) 09:00 | Dr(a). Fulano | Unidade Centro (Uberlândia)'."""
+    dia = _DIAS[data_hora.weekday()]
+    unid = rede.nome_unidade(unidade)
+    return f"{data_hora:%d/%m/%Y} ({dia}) {data_hora:%H:%M} | {medico} | {unid}"
+
+
+def menos_de_24h(data_hora: datetime | None, agora: datetime) -> bool:
+    """Regra do plano: cancelar com menos de 24h gera ocorrência no cadastro."""
+    return data_hora is not None and data_hora - agora < timedelta(hours=24)
+
+
 def _fmt(h: HorarioOfertado | HorarioProposto) -> str:
-    dia = _DIAS[h.data_hora.weekday()]
-    unidade = rede.nome_unidade(h.unidade)
-    return f"{h.data_hora:%d/%m/%Y} ({dia}) {h.data_hora:%H:%M} | {h.medico} | {unidade}"
+    return descrever_horario(h.data_hora, h.medico, h.unidade)
 
 
 async def listar_especialidades(ctx: RunContext[DepsAtendimento]) -> str:
@@ -260,8 +275,7 @@ async def cancelar(
     if alvo is None:
         # posse: nunca cancela consulta que não é do paciente identificado (regra 4)
         return "Esse número não está entre as consultas do paciente. Chame listar_agendamentos."
-    menos_de_24h = alvo.data_hora is not None and alvo.data_hora - deps.hoje < timedelta(hours=24)
-    if menos_de_24h:
+    if menos_de_24h(alvo.data_hora, deps.hoje):
         aceito = (
             ciente_da_ocorrencia
             and estado.cancelamento_pendente == numero
@@ -271,11 +285,7 @@ async def cancelar(
         if not aceito:
             estado.cancelamento_pendente = numero
             estado.cancelamento_pendente_turno = estado.turno
-            return (
-                "AVISO: faltam menos de 24h. O cancelamento vai gerar uma ocorrência no cadastro "
-                "(3 ocorrências em 12 meses bloqueiam o agendamento digital por 60 dias). "
-                "Pergunte se o paciente quer cancelar mesmo assim."
-            )
+            return AVISO_OCORRENCIA
     try:
         canc = await chamar_legado(deps, "cancelar", deps.legado.cancelar(numero))
     except FalhaLegado as f:

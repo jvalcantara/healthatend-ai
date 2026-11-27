@@ -8,7 +8,7 @@
     "app/main.py": {
       "maxDuration": 60,
       "includeFiles": "{data/**,db/**,evals/results/*.json}",
-      "excludeFiles": "{tests/**,docs/**,.github/**,.pytest_cache/**,.ruff_cache/**,evals/results/tmp/**,evals/results/comparacoes/**,evals/results/simulacoes/**}"
+      "excludeFiles": "{tests/**,docs/**,.github/**,.pytest_cache/**,.ruff_cache/**,evals/results/tmp/**,evals/results/comparacoes/**,evals/results/simulacoes/**,app/mcp_server.py,app/orquestradores/**}"
     }
   },
   "crons": [

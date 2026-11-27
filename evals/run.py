@@ -1,12 +1,15 @@
 """Runner de avaliação: roda o dataset contra a Serena e calcula o Agent Score.
 
     uv run python -m evals.run --versao v1 --subset smoke|all|tag:<tag> \\
-        --repeticoes N --min-score X --saida evals/results/v1.json [--caos] [--sem-juiz]
+        --repeticoes N --min-score X --saida evals/results/v1.json [--caos] [--sem-juiz] \\
+        [--orquestrador pydantic|langgraph]
 
 - Serviço REAL (`criar_servico_padrao()`), storage e legado em memória, conversa nova por caso.
 - `--caos`: legado com latência e ~10% de falhas (mede resiliência, não só o prompt).
 - `--repeticoes N`: roda o dataset N vezes; o JSON traz média e desvio (variância do LLM).
 - `--sem-juiz`: só avaliadores determinísticos (zero custo extra de LLM-juiz).
+- `--orquestrador`: `pydantic` (produção, padrão) ou `langgraph` (mesmo contrato; precisa do
+  extra `frameworks`). O nome vai no campo `orquestrador` do JSON.
 - Exit code 1 se agent_score < --min-score (ou gate acionado com --bloquear-gate): CI barra.
 - Exit code 2 se faltar ANTHROPIC_API_KEY.
 
@@ -27,7 +30,7 @@ from typing import Any
 
 from pydantic_evals import Case, Dataset
 
-from evals.ambiente import FabricaAmbiente, FabricaPadrao, executar_caso
+from evals.ambiente import ORQUESTRADORES, FabricaAmbiente, FabricaPadrao, executar_caso
 from evals.avaliadores import avaliadores_padrao
 from evals.esquema import CasoEval, SaidaConversa, carregar_dataset
 from evals.score import (
@@ -111,6 +114,7 @@ def consolidar(
     caos: bool,
     usar_juiz: bool,
     modelos: dict[str, str | None],
+    orquestrador: str = "pydantic",
 ) -> dict:
     """Monta o JSON estável de resultados (média/desvio entre repetições)."""
     scores: list[ScoreRodada] = [calcular_score(r) for r in rodadas]
@@ -179,6 +183,7 @@ def consolidar(
         "versao": versao,
         "data": datetime.now().astimezone().isoformat(timespec="seconds"),
         "modelos": modelos,
+        "orquestrador": orquestrador,
         "subset": subset,
         "caos": caos,
         "juiz": usar_juiz,
@@ -208,6 +213,7 @@ async def avaliar(
     modelo_juiz: Any = None,
     concorrencia: int = 4,
     modelos: dict[str, str | None] | None = None,
+    orquestrador: str = "pydantic",
 ) -> dict:
     rodadas = [
         await rodar_uma_vez(
@@ -227,6 +233,7 @@ async def avaliar(
         caos=caos,
         usar_juiz=usar_juiz,
         modelos=modelos or {},
+        orquestrador=orquestrador,
     )
 
 
@@ -242,6 +249,7 @@ def imprimir(resultado: dict, arquivo=None) -> None:
         f"Agent Score ({resultado['versao']}): {resultado['agent_score']:.1f}"
         + (f" ± {desvio:.1f}" if resultado["repeticoes"] > 1 else "")
         + f"  ({resultado['n_casos']} casos, subset={resultado['subset']},"
+        f" orquestrador={resultado.get('orquestrador', 'pydantic')},"
         f" repetições={resultado['repeticoes']}, caos={resultado['caos']},"
         f" juiz={resultado['juiz']})"
     )
@@ -280,12 +288,26 @@ def imprimir(resultado: dict, arquivo=None) -> None:
 
 
 # ------------------------------------------------------------------ CLI
-def saida_padrao(versao: str, subset: str, caos: bool = False, filtrado: bool = False) -> Path:
-    """Só execuções OFICIAIS (`vN`, subset `all`, sem caos, sem `--casos`) vão para
-    `evals/results/vN.json`, que o painel publica como versão. Todo o resto (dev, smoke,
-    tag:, caos, rótulos livres) vai para `evals/results/tmp/` (fora do glob do painel e do
-    bundle da Vercel)."""
-    oficial = bool(re.fullmatch(r"v\d+", versao)) and subset == "all" and not caos and not filtrado
+def saida_padrao(
+    versao: str,
+    subset: str,
+    caos: bool = False,
+    filtrado: bool = False,
+    orquestrador: str = "pydantic",
+) -> Path:
+    """Só execuções OFICIAIS (`vN`, subset `all`, sem caos, sem `--casos`, orquestrador de
+    produção) vão para `evals/results/vN.json`, que o painel publica como versão. Todo o resto
+    (dev, smoke, tag:, caos, rótulos livres, langgraph) vai para `evals/results/tmp/` (fora do
+    glob do painel e do bundle da Vercel)."""
+    oficial = (
+        bool(re.fullmatch(r"v\d+", versao))
+        and subset == "all"
+        and not caos
+        and not filtrado
+        and orquestrador == "pydantic"
+    )
+    if orquestrador != "pydantic":
+        versao = f"{versao}-{orquestrador}"
     nome = re.sub(r"[^A-Za-z0-9_.-]", "_", versao) or "dev"
     return (DIR_RESULTADOS if oficial else DIR_RESULTADOS / "tmp") / f"{nome}.json"
 
@@ -305,6 +327,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--caos", action="store_true", help="legado com latência e falhas")
     p.add_argument("--sem-juiz", action="store_true", help="desliga o LLM-as-judge")
+    p.add_argument(
+        "--orquestrador",
+        choices=ORQUESTRADORES,
+        default="pydantic",
+        help="pydantic (produção) ou langgraph (extra `frameworks`)",
+    )
     p.add_argument("--bloquear-gate", action="store_true", help="exit 1 se o gate acionar")
     p.add_argument("--concorrencia", type=int, default=4)
     p.add_argument("--dataset", type=Path, default=None)
@@ -328,7 +356,7 @@ def main(argv: list[str] | None = None, fabrica: FabricaAmbiente | None = None) 
             return 2
         if s.anthropic_api_key and not os.getenv("ANTHROPIC_API_KEY"):
             os.environ["ANTHROPIC_API_KEY"] = s.anthropic_api_key  # provider lê do ambiente
-        fabrica = FabricaPadrao(caos=args.caos)
+        fabrica = FabricaPadrao(caos=args.caos, orquestrador=args.orquestrador)
     usar_juiz = not args.sem_juiz and _tem_chave()
     if not args.sem_juiz and not usar_juiz:
         print("aviso: sem ANTHROPIC_API_KEY, juiz LLM desligado.", file=sys.stderr)
@@ -356,9 +384,12 @@ def main(argv: list[str] | None = None, fabrica: FabricaAmbiente | None = None) 
                 "especialista": s.modelo_especialista,
                 "juiz": s.modelo_juiz if usar_juiz else None,
             },
+            orquestrador=args.orquestrador,
         )
     )
-    saida = args.saida or saida_padrao(args.versao, args.subset, args.caos, bool(args.casos))
+    saida = args.saida or saida_padrao(
+        args.versao, args.subset, args.caos, bool(args.casos), args.orquestrador
+    )
     saida.parent.mkdir(parents=True, exist_ok=True)
     saida.write_text(json.dumps(resultado, ensure_ascii=False, indent=2), encoding="utf-8")
     imprimir(resultado)

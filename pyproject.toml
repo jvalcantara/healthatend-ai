@@ -23,6 +23,14 @@ dependencies = [
 [project.optional-dependencies]
 # Embeddings de produção (EMBEDDER=voyage). Na Vercel: adicione "voyage" se for usar.
 voyage = ["voyageai>=0.3"]
+# Fora do caminho de produção (a Vercel NÃO instala): servidor MCP e orquestrador LangGraph.
+frameworks = [
+    "mcp>=1.20",
+    "langgraph>=1.0",
+    "langchain-anthropic>=1.0",
+    "langgraph-checkpoint-postgres>=3.0",
+    "psycopg[binary]>=3.2",
+]
 
 [dependency-groups]
 dev = [
@@ -32,6 +40,12 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
+    # mesmos extras de `frameworks`, para testes e CI
+    "mcp>=1.20",
+    "langgraph>=1.0",
+    "langchain-anthropic>=1.0",
+    "langgraph-checkpoint-postgres>=3.0",
+    "psycopg[binary]>=3.2",
 ]
 
 [tool.pytest.ini_options]

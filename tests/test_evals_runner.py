@@ -307,3 +307,36 @@ async def test_executar_caso_conversa_nova_por_caso():
     assert s1.conversa_id != s2.conversa_id
     assert len(s1.turnos) == 3 and s1.erro is None
     assert "agendar" in s1.tools
+
+
+# ------------------------------------------------------------------ dois orquestradores
+def test_cli_grava_orquestrador_e_langgraph_nao_vira_versao_oficial(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    saida = tmp_path / "r.json"
+    args = ["--versao", "v3", "--subset", "smoke", "--sem-juiz", "--saida", str(saida)]
+    assert main([*args, "--orquestrador", "langgraph"], fabrica=fabrica_de(ServicoFake())) == 0
+    assert json.loads(saida.read_text(encoding="utf-8"))["orquestrador"] == "langgraph"
+    assert main(args, fabrica=fabrica_de(ServicoFake())) == 0
+    assert json.loads(saida.read_text(encoding="utf-8"))["orquestrador"] == "pydantic"
+    p = saida_padrao("v3", "all", orquestrador="langgraph")
+    assert p == DIR_RESULTADOS / "tmp" / "v3-langgraph.json"
+
+
+async def test_fabrica_padrao_langgraph_monta_servico_com_legado_e_repo_proprios(monkeypatch):
+    """Sem chamar o modelo: só a montagem (ChatAnthropic é criado, nunca invocado)."""
+    pytest.importorskip("langgraph")
+    from app.config import get_settings
+    from app.orquestradores.langgraph_serena import ServicoLangGraph
+    from evals.ambiente import FabricaPadrao
+
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "chave-de-teste")
+    fabrica = FabricaPadrao(orquestrador="langgraph")
+    a, b = await fabrica(), await fabrica()
+    try:
+        assert isinstance(a.servico, ServicoLangGraph)
+        assert a.servico.legado is a.legado and a.servico.repositorio is not b.servico.repositorio
+        r = await a.servico.responder("c-emerg", "estou com dor no peito")  # sem LLM
+        assert r.agente == "guardrail"
+    finally:
+        await a.fechar()
+        await b.fechar()

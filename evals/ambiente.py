@@ -67,18 +67,32 @@ def criar_legado_memoria(caos: bool = False):
     return LegadoClient(http=http, tentativas=3, backoff_base=0.05 if caos else 0.0)
 
 
+ORQUESTRADORES = ("pydantic", "langgraph")
+
+
 class FabricaPadrao:
     """Fábrica do serviço REAL (precisa de ANTHROPIC_API_KEY para os modelos)."""
 
-    def __init__(self, caos: bool = False):
+    def __init__(self, caos: bool = False, orquestrador: str = "pydantic"):
+        if orquestrador not in ORQUESTRADORES:
+            raise ValueError(f"orquestrador desconhecido: {orquestrador!r}")
         self.caos = caos
+        self.orquestrador = orquestrador
         self._base: Any = None
 
     def _servico_base(self):
-        if self._base is None:
-            from app.atendimento import criar_servico_padrao  # import tardio
+        if self._base is None:  # imports tardios
+            if self.orquestrador == "langgraph":
+                from langgraph.checkpoint.memory import InMemorySaver
 
-            self._base = criar_servico_padrao()
+                from app.orquestradores import criar_servico_langgraph
+
+                # checkpoint em memória: cada caso tem conversa_id (thread) próprio
+                self._base = criar_servico_langgraph(checkpointer=InMemorySaver())
+            else:
+                from app.atendimento import criar_servico_padrao
+
+                self._base = criar_servico_padrao()
         return self._base
 
     async def __call__(self) -> Ambiente:

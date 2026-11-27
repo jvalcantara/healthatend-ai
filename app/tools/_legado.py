@@ -42,6 +42,11 @@ _MENSAGENS: dict[type[ErroLegado], str] = {
 }
 
 
+def mensagem_erro_legado(e: ErroLegado) -> str:
+    """Mensagem útil (para LLM ou cliente MCP) para um erro de negócio do legado."""
+    return _MENSAGENS.get(type(e), f"O sistema recusou a operação ({e.mensagem.lower()}).")
+
+
 class FalhaLegado(Exception):
     """Carrega a mensagem pronta para devolver ao LLM."""
 
@@ -59,6 +64,6 @@ async def chamar_legado[T](deps: DepsAtendimento, operacao: str, chamada: Awaita
         deps.eventos.emitir(TipoEvento.ERRO_LEGADO, operacao=operacao)
         raise FalhaLegado(MSG_INDISPONIVEL) from e
     except ErroLegado as e:
-        msg = _MENSAGENS.get(type(e), f"O sistema recusou a operação ({e.mensagem.lower()}).")
+        msg = mensagem_erro_legado(e)
         deps.estado.erros.append(f"{operacao}: {type(e).__name__}")
         raise FalhaLegado(msg) from e
