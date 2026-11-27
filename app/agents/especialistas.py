@@ -19,7 +19,7 @@ DIAS_SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "dom
 # cache_control nas definições de tools, no fim das instruções literais e na conversa.
 # A parte estática do prompt (persona + regras + manual fixo) é lida do cache nas chamadas
 # seguintes (~0,1x do preço de entrada). Retenção padrão de 5 min: suficiente para uma conversa.
-CONFIG_ESPECIALISTA: ModelSettings = {"cache": True, "temperature": 0.2, "max_tokens": 700}
+CONFIG_ESPECIALISTA: ModelSettings = {"cache": True, "max_tokens": 1500}
 
 
 class RespostaCobertura(BaseModel):
@@ -35,11 +35,19 @@ class RespostaCobertura(BaseModel):
 
 
 def _contexto_dinamico(ctx: RunContext[DepsAtendimento]) -> str:
-    hoje = ctx.deps.hoje
-    return (
-        f"## Contexto desta mensagem\nHoje: {DIAS_SEMANA[hoje.weekday()]}, "
-        f"{hoje:%d/%m/%Y %H:%M}.\n{ctx.deps.estado.resumo_para_prompt()}"
-    )
+    """Contexto do turno, congelado na primeira chamada do modelo desta execução.
+
+    v1 recalculava a cada chamada: depois de cada tool o resumo do estado mudava, o prefixo
+    do prompt deixava de ser idêntico e o cache era invalidado em toda chamada (e a API
+    rejeitava os blocos de raciocínio reenviados). Congelar mantém o prefixo estável.
+    """
+    if ctx.deps.contexto_congelado is None:
+        hoje = ctx.deps.hoje
+        ctx.deps.contexto_congelado = (
+            f"## Contexto desta mensagem\nHoje: {DIAS_SEMANA[hoje.weekday()]}, "
+            f"{hoje:%d/%m/%Y %H:%M}.\n{ctx.deps.estado.resumo_para_prompt()}"
+        )
+    return ctx.deps.contexto_congelado
 
 
 def criar_agente_agendamento(

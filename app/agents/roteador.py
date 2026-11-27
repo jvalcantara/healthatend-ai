@@ -26,5 +26,6 @@ def criar_roteador(
         defer_model_check=True,
         retries=1,
         # roteador tem prompt curto (abaixo do mínimo cacheável do Haiku); não pedimos cache
-        model_settings={"temperature": 0.0, "max_tokens": 200},
+        # 200 tokens (v1) estourava antes de terminar a saída estruturada em alguns casos
+        model_settings={"max_tokens": 1024},
     )

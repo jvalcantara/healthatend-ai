@@ -156,6 +156,10 @@ class DepsAtendimento:
     trechos_vistos: dict[str, Trecho] = field(default_factory=dict)
     legado_indisponivel: bool = False
     pedido_humano: str | None = None  # motivo, se o especialista pediu transferência
+    # contexto dinâmico calculado UMA vez por execução do agente: se mudasse entre as chamadas
+    # do mesmo turno (o estado muda depois de cada tool), o prefixo do prompt deixaria de ser
+    # estável e o prompt caching nunca seria aproveitado.
+    contexto_congelado: str | None = None
 
     def registrar_tool(self, nome: str) -> None:
         self.tools_chamadas.append(nome)

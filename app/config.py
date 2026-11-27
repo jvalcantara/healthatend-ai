@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # LLM
     anthropic_api_key: str | None = None
     modelo_roteador: str = "anthropic:claude-haiku-5-5"
-    modelo_especialista: str = "anthropic:claude-sonnet-5-5"
+    modelo_especialista: str = "anthropic:claude-haiku-5-5"  # v2: era sonnet-5-5 (v1)
     modelo_juiz: str = "anthropic:claude-haiku-5-5"  # LLM-as-judge e simulador
 
     # Persistência: "memoria" (dev/testes) ou "postgres" (Supabase em produção)
