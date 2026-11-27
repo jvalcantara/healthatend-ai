@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 from app.context.texto import normalizar
@@ -156,3 +157,25 @@ def secao_do_id(chunk_id: str) -> str:
     """`manual#3-carencias#0` -> `3`; `manual#2.1-plano-essencial#0` -> `2.1`."""
     meio = chunk_id.split("#")[1] if "#" in chunk_id else chunk_id
     return meio.split("-", 1)[0]
+
+
+@lru_cache(maxsize=1)
+def _primeiro_id_por_secao() -> dict[str, str]:
+    ids: dict[str, str] = {}
+    for c in chunk_manual():
+        ids.setdefault(c.numero, c.id)
+    return ids
+
+
+def fontes_da_situacao(situacao: str | None, carencia_ok: bool | None) -> list[str]:
+    """Trechos do manual que fundamentam uma regra aplicada a partir do cadastro.
+
+    Plano suspenso/cancelado -> seção 8; carência de consulta não cumprida -> seção 3.
+    Assim a resposta de agendamento cita a fonte da regra, como a de cobertura."""
+    ids = _primeiro_id_por_secao()
+    fontes = []
+    if situacao and situacao.lower() != "ativo" and "8" in ids:
+        fontes.append(ids["8"])
+    if carencia_ok is False and "3" in ids:
+        fontes.append(ids["3"])
+    return fontes

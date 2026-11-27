@@ -60,6 +60,7 @@ from app.atendimento import (
     eh_continuacao,
     eh_pedido_de_humano,
 )
+from app.context.chunking import fontes_da_situacao
 from app.contracts import (
     Classificacao,
     Intencao,
@@ -451,6 +452,9 @@ class ServicoLangGraph:
                 "oferta_humano_pendente": False,
                 "ultima_intencao": Intencao.FALAR_COM_HUMANO.value,
                 "motivo_handoff": "paciente_pediu_humano",
+                "classificacao": Classificacao(
+                    intencao=Intencao.FALAR_COM_HUMANO, confianca=1.0
+                ).model_dump(mode="json"),
             }
             return Command(goto="handoff", update=mud)
         if estado.get("oferta_humano_pendente"):
@@ -733,6 +737,7 @@ class ServicoLangGraph:
                 primeiro_nome=(r.nome or "").split(" ")[0] or None,
                 plano=r.plano,
                 situacao=r.situacao,
+                fontes=fontes_da_situacao(r.situacao, r.carencia_consultas_cumprida),
             )
             return saida(r)
 

@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 from pydantic_ai import RunContext
 
+from app.context.chunking import fontes_da_situacao
 from app.guardrails.pii import CofrePII, encontrar_tokens
 from app.guardrails.saida import verificar_saida
 from app.models import Situacao
@@ -98,6 +99,9 @@ async def consultar_beneficiario(
         avisos.append("Plano CANCELADO: sem cobertura.")
     if not estado.carencia_consultas_ok:
         avisos.append("Carência de 30 dias para consultas eletivas ainda não cumprida.")
+    for f in fontes_da_situacao(estado.situacao, estado.carencia_consultas_ok):
+        if f not in deps.fontes:
+            deps.fontes.append(f)
     return (
         f"Identidade confirmada. Primeiro nome: {estado.primeiro_nome}. Plano {estado.plano}, "
         f"situação {estado.situacao}, Odonto+: {'sim' if benef.odonto else 'não'}. "

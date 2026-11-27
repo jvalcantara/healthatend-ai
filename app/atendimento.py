@@ -321,6 +321,7 @@ class ServicoAtendimentoPadrao:
                 regra="pedido_explicito",
             )
             estado.ultima_intencao = Intencao.FALAR_COM_HUMANO
+            ctx.classificacao = Classificacao(intencao=Intencao.FALAR_COM_HUMANO, confianca=1.0)
             self._handoff_padrao(ctx, motivo="paciente_pediu_humano")
             return
 
@@ -414,6 +415,7 @@ class ServicoAtendimentoPadrao:
         )
         ctx.uso = somar_uso(ctx.uso, self.modelo_especialista, resultado.usage, self.precos)
         ctx.texto_saida = resultado.output
+        ctx.fontes = list(dict.fromkeys(ctx.deps.fontes))
         self._pos_legado(ctx)
         ctx.deps.estado.tentativas_sem_resolver = 0
 

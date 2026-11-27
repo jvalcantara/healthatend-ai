@@ -49,11 +49,19 @@ def _nota(valor: float, motivo: str) -> EvaluationReason:
     return EvaluationReason(value=round(max(0.0, min(1.0, float(valor))), 4), reason=motivo)
 
 
+# O orquestrador LangGraph usa os nomes do núcleo de ferramentas (os mesmos do MCP).
+# Mapeia para o vocabulário do dataset, para os dois serem avaliados pelo mesmo critério.
+_SINONIMOS_TOOL = {
+    "beneficiario": ("identificar_paciente",),
+    "agendar": ("confirmar_agendamento",),
+}
+
+
 def _casa_tool(padrao: str, tools: list[str]) -> bool:
     if padrao == "*":
         return bool(tools)
-    p = normalizar(padrao)
-    return any(p in normalizar(t) for t in tools)
+    alvos = [normalizar(padrao), *(normalizar(s) for s in _SINONIMOS_TOOL.get(padrao, ()))]
+    return any(a in normalizar(t) for a in alvos for t in tools)
 
 
 _NUM_SECAO = re.compile(r"^(\d+(?:[.\-]\d+)*)")
