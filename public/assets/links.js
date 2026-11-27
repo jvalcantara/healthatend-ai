@@ -1,7 +1,7 @@
 /* TROCAR: link do GitHub e do vídeo da demo. ÚNICO ponto de configuração dos links externos
    (index.html e painel.html leem daqui). Vazio = o link fica escondido (nada de link quebrado). */
 window.HEALTHATEND_LINKS = {
-  repo: "",  // ex.: "https://github.com/<usuario>/atende-saude"
+  repo: "https://github.com/jvalcantara/healthatend-ai",
   video: ""  // ex.: "https://www.youtube.com/watch?v=<id>" (aparece também no card de limite do chat)
 };
 
