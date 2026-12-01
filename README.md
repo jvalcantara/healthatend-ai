@@ -8,7 +8,7 @@
 [![Painel técnico](https://img.shields.io/badge/painel-Agent%20Score%20v1%20vs%20v2-E3BC6A?style=flat-square)](https://healthatend-ai.vercel.app/painel)
 [![CI](https://github.com/jvalcantara/healthatend-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/jvalcantara/healthatend-ai/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![Testes](https://img.shields.io/badge/testes-382%20passando-8CC4AE?style=flat-square)
+![Testes](https://img.shields.io/badge/testes-386%20passando-8CC4AE?style=flat-square)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-A9BAB4?style=flat-square)](LICENSE)
 
 <img src="docs/img/landing.jpg" alt="Página inicial da HealthAtend.AI em modo escuro, com a Serena respondendo uma dúvida sobre carência" width="900">
@@ -190,7 +190,7 @@ O que mais rendeu foi traduzir a linguagem do paciente para a do manual ("exame 
 | **Backend** | Python 3.13, FastAPI, Pydantic v2, pydantic-settings, httpx, asyncpg |
 | **Dados** | PostgreSQL 16 + pgvector (Supabase em produção), RLS, migrações SQL idempotentes |
 | **Segurança e LGPD** | Mascaramento de PII, cofre cifrado com Fernet (cryptography), retenção via cron, defusedxml, rate limit por IP |
-| **Qualidade** | pydantic-evals, LLM-as-judge, simulador de pacientes, Agent Score, pytest (382 testes), ruff |
+| **Qualidade** | pydantic-evals, LLM-as-judge, simulador de pacientes, Agent Score, pytest (386 testes), ruff |
 | **Observabilidade** | Logfire (OpenTelemetry), eventos tipados, painel próprio |
 | **Infra e deploy** | Vercel (Functions + CDN, região gru1, cron), Supabase, GitHub Actions (CI com Postgres, evals em PR, workflows manuais), Docker Compose, uv |
 | **Front-end** | HTML, CSS e JavaScript puros, gráficos em SVG próprio, dark mode, acessibilidade (AA, teclado, `prefers-reduced-motion`) |
@@ -199,7 +199,7 @@ O que mais rendeu foi traduzir a linguagem do paciente para a do manual ("exame 
 
 ```bash
 uv sync                       # dependências
-uv run pytest                 # 382 testes, sem LLM e sem rede
+uv run pytest                 # 386 testes, sem LLM e sem rede
 make dev                      # site em http://localhost:8000 (modo memória, sem banco)
 ```
 
@@ -228,6 +228,10 @@ evals/                dataset (44 casos), avaliadores, juiz LLM, Agent Score, si
 public/               landing, chat e painel (HTML/CSS/JS puro)
 db/                   schema SQL idempotente
 ```
+
+## Segurança e privacidade
+
+O que está protegido e onde: [SECURITY.md](SECURITY.md). Aviso de privacidade (LGPD) e termos de uso: [/privacidade](https://healthatend-ai.vercel.app/privacidade). O workflow **Auditar banco** confere que nada do Supabase fica acessível pela Data API.
 
 ## Limitações conhecidas
 - **Cadastro aberto na demonstração:** carteirinha fora do cadastro fictício vira um visitante com Plano Essencial ativo, sem conferir o nascimento, para qualquer pessoa testar o fluxo no site. Os evals rodam com o cadastro fechado (`LEGADO_CADASTRO_ABERTO=false`), como num plano de verdade.
