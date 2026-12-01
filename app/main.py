@@ -18,7 +18,6 @@ import hmac
 import inspect
 import logging
 import os
-import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -34,17 +33,29 @@ from app.relogio import FUSO, inicio_do_dia
 from app.web.agent_score import carregar_agent_score
 from app.web.deps import obter_repositorio, obter_servico, obter_settings
 from app.web.schemas import AgentScore, PedidoChat, RespostaChat
-from app.web.seguranca import HeadersSeguranca, visitante_da_requisicao
+from app.web.seguranca import (
+    HeadersSeguranca,
+    conversa_do_visitante,
+    nova_conversa_id,
+    visitante_da_requisicao,
+)
 
 log = logging.getLogger("atende.web")
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 VERSAO = "0.1.0"
 
+# Em produção a API não publica /docs, /redoc nem /openapi.json: o mapa de rotas não
+# precisa estar à mão de quem procura o que atacar. Em dev continuam disponíveis.
+_PRODUCAO = os.getenv("VERCEL_ENV") == "production"
+
 app = FastAPI(
     title="HealthAtend.AI: API da Serena",
     version=VERSAO,
     description="Projeto de portfólio. Empresa e dados fictícios.",
+    docs_url=None if _PRODUCAO else "/docs",
+    redoc_url=None if _PRODUCAO else "/redoc",
+    openapi_url=None if _PRODUCAO else "/openapi.json",
 )
 
 # ------------------------------------------------------------------ observabilidade
@@ -201,9 +212,13 @@ async def chat(
     servico: ServicoDep,
     repo: RepoDep,
 ):
-    nova = not pedido.conversa_id
-    conversa_id = pedido.conversa_id or uuid.uuid4().hex
     visitante = visitante_da_requisicao(request)
+    # Só continua uma conversa cujo id foi emitido para este visitante; qualquer outro id
+    # (inventado, de outra pessoa ou de outra rede) começa uma conversa nova.
+    if pedido.conversa_id and conversa_do_visitante(pedido.conversa_id, visitante):
+        nova, conversa_id = False, pedido.conversa_id
+    else:
+        nova, conversa_id = True, nova_conversa_id(visitante)
 
     # SEGURANÇA PRIMEIRO: emergência recebe SEMPRE a orientação (192/188), mesmo em modo
     # demonstração ou com os limites estourados. Há um teto diário PRÓPRIO e alto para o
@@ -351,6 +366,11 @@ async def pagina_inicial():
 @app.get("/painel", include_in_schema=False)
 async def pagina_painel():
     return FileResponse(PUBLIC / "painel.html")
+
+
+@app.get("/privacidade", include_in_schema=False)
+async def pagina_privacidade():
+    return FileResponse(PUBLIC / "privacidade.html")
 
 
 @app.get("/assets/{caminho:path}", include_in_schema=False)

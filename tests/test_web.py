@@ -142,8 +142,30 @@ def test_chat_ok_gera_conversa_id_e_passa_visitante(cliente):
 
 
 def test_chat_mantem_conversa_id(cliente):
+    cid = cliente.post("/api/chat", json={"mensagem": "oi"}).json()["conversa_id"]
+    r = cliente.post("/api/chat", json={"conversa_id": cid, "mensagem": "oi de novo"})
+    assert r.json()["conversa_id"] == cid
+
+
+def test_chat_nao_aceita_conversa_inventada_nem_de_outro_visitante(cliente):
     r = cliente.post("/api/chat", json={"conversa_id": "abc-123", "mensagem": "oi"})
-    assert r.json()["conversa_id"] == "abc-123"
+    assert r.json()["conversa_id"] != "abc-123"
+    cid = cliente.post(
+        "/api/chat", json={"mensagem": "oi"}, headers={"x-real-ip": "10.0.0.1"}
+    ).json()["conversa_id"]
+    r = cliente.post(
+        "/api/chat",
+        json={"conversa_id": cid, "mensagem": "qual era a minha carteirinha?"},
+        headers={"x-real-ip": "10.0.0.2"},
+    )
+    assert r.json()["conversa_id"] != cid
+
+
+def test_ipv6_conta_pela_rede_64():
+    a = hash_visitante("2804:14c:1:2:aaaa::1", sal="s")
+    b = hash_visitante("2804:14c:1:2:bbbb::9", sal="s")
+    c = hash_visitante("2804:14c:1:3::1", sal="s")
+    assert a == b != c
 
 
 def test_chat_handoff_publico_sem_dados_internos(cliente):
@@ -220,13 +242,17 @@ def test_emergencias_nao_consomem_teto_normal(cliente):
 def test_chat_limite_por_conversa(cliente, monkeypatch):
     monkeypatch.setenv("LIMITE_MSGS_POR_CONVERSA", "40")
     cliente.estado["repo"] = RepoFake(na_conversa=40)
-    r = cliente.post("/api/chat", json={"mensagem": "oi", "conversa_id": "c-1"})
+    cliente.estado["repo"] = RepoFake(na_conversa=0)
+    c1 = cliente.post("/api/chat", json={"mensagem": "oi"}).json()["conversa_id"]
+    cliente.estado["servico"].chamadas.clear()
+    cliente.estado["repo"] = RepoFake(na_conversa=40)
+    r = cliente.post("/api/chat", json={"mensagem": "oi", "conversa_id": c1})
     assert r.status_code == 429 and r.json()["tipo_limite"] == "conversa"
     assert cliente.estado["servico"].chamadas == []
     # conversa nova não é bloqueada pelo limite da conversa
     assert cliente.post("/api/chat", json={"mensagem": "oi"}).status_code == 200
     cliente.estado["repo"] = RepoFake(na_conversa=39)
-    r = cliente.post("/api/chat", json={"mensagem": "oi", "conversa_id": "c-1"})
+    r = cliente.post("/api/chat", json={"mensagem": "oi", "conversa_id": c1})
     assert r.status_code == 200
 
 

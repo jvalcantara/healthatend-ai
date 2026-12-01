@@ -140,7 +140,7 @@
   function boasVindas() {
     renderizar({
       tipo: "serena",
-      texto: "Olá! Eu sou a **Serena**, assistente virtual da HealthAtend.AI.\n\nPosso **marcar, remarcar ou cancelar consultas** e tirar **dúvidas sobre o seu plano**. Como posso ajudar?"
+      texto: "Olá! Eu sou a **Serena**, assistente virtual com inteligência artificial da HealthAtend.AI.\n\nPosso **marcar, remarcar ou cancelar consultas** e tirar **dúvidas sobre o seu plano**. Como posso ajudar?"
     });
   }
 

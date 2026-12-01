@@ -74,4 +74,33 @@ def test_dados_de_teste_batem_com_pacientes():
     p = next(x for x in pacientes if x["carteirinha"] == "VS-410727955")
     assert p["nascimento"] == "1974-06-07" and p["situacao"] == "ATIVO"
     html = (PUBLIC / "index.html").read_text(encoding="utf-8")
-    assert "VS-410727955" in html and "07/06/1974" in html
+    # o site convida a usar qualquer carteirinha (cadastro aberto na demonstração)
+    assert "qualquer carteirinha" in html
+
+
+def test_site_nao_carrega_nada_de_terceiros():
+    # Fontes e scripts são servidos pelo próprio site: nenhum IP do visitante vai a terceiros.
+    for arq in [*PUBLIC.glob("*.html"), *PUBLIC.glob("assets/**/*.css")]:
+        texto = arq.read_text(encoding="utf-8")
+        for host in ("googleapis", "gstatic", "cdn.", "unpkg", "jsdelivr", "googletagmanager"):
+            assert host not in texto, f"{arq.name} carrega {host}"
+    for f in (PUBLIC / "assets" / "fontes").glob("*.woff2"):
+        assert f.stat().st_size > 1000
+
+
+def test_pagina_de_privacidade_e_linkada_e_completa():
+    pagina = (PUBLIC / "privacidade.html").read_text(encoding="utf-8")
+    for trecho in (
+        "fictícia",
+        "inteligência artificial",
+        "192",
+        "188",
+        "24 horas",
+        "30 dias",
+        "Anthropic",
+        "sessionStorage",
+        "Seus direitos",
+        "licença MIT",
+    ):
+        assert trecho in pagina
+    assert 'href="/privacidade"' in (PUBLIC / "index.html").read_text(encoding="utf-8")
